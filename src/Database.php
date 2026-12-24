@@ -79,7 +79,7 @@ function agencyRegistry(): array
 function importAgencies(PDO $db, array $rows): int
 {
     $query = $db->prepare('INSERT INTO agencies (code,name,type,district,active) VALUES (?,?,?,?,?)
-        ON DUPLICATE KEY UPDATE name=VALUES(name),type=VALUES(type),district=VALUES(district),active=VALUES(active)');
+        ON DUPLICATE KEY UPDATE name=VALUES(name),type=VALUES(type),district=VALUES(district),active=LEAST(active,VALUES(active))');
     $db->beginTransaction();
     try {
         $seen = [];

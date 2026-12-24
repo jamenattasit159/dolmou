@@ -38,13 +38,17 @@ same(9, importAgencies(db(), $rows));
 same(9, db()->query('SELECT COUNT(*) FROM agencies')->fetchColumn());
 same('ชื่อใหม่', db()->query("SELECT name FROM agencies WHERE code='a' AND email_verified=1")->fetchColumn());
 
-foreach ([['district'=>'นอกจังหวัด'], ['type'=>'other'], ['active'=>2], ['name'=>''], ['code'=>'demo0']] as $bad) {
+foreach ([['district'=>'นอกจังหวัด'], ['type'=>'other'], ['active'=>2], ['name'=>''], ['code'=>'new']] as $bad) {
     try {
-        importAgencies(db(), [$rows[0], array_replace($rows[1], $bad)]);
+        importAgencies(db(), [array_replace($rows[0], ['code'=>'new']), array_replace($rows[1], $bad)]);
         throw new RuntimeException('Invalid row accepted');
     } catch (InvalidArgumentException) {}
 }
 same(9, db()->query('SELECT COUNT(*) FROM agencies')->fetchColumn());
+
+db()->exec("UPDATE agencies SET active=0 WHERE code='a'");
+importAgencies(db(), $rows);
+same(0, db()->query("SELECT active FROM agencies WHERE code='a'")->fetchColumn());
 
 resetTestDatabase();
 $registry = agencyRegistry();

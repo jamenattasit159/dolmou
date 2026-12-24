@@ -50,6 +50,18 @@ db()->exec("UPDATE agencies SET active=0 WHERE code='a'");
 importAgencies(db(), $rows);
 same(0, db()->query("SELECT active FROM agencies WHERE code='a'")->fetchColumn());
 
+$users = fixture();
+$receiver = ['code'=>'receiver','name'=>'ทดสอบ','type'=>'municipality','district'=>'ไชโย','active'=>0];
+foreach ([['type'=>'sao']+$receiver, ['type'=>'land','code'=>'extra']+$receiver] as $invalid) {
+    try {
+        importAgencies(db(),[$invalid]);
+        throw new RuntimeException('Unexpected agency type accepted');
+    } catch (InvalidArgumentException) {}
+}
+importAgencies(db(),[$receiver]);
+same(['admin'=>1,'colleague'=>2,'other'=>1,'receiver'=>2,'sender'=>1],
+    db()->query('SELECT username,session_version FROM users ORDER BY username')->fetchAll(PDO::FETCH_KEY_PAIR));
+
 resetTestDatabase();
 $registry = agencyRegistry();
 same(count($registry), importAgencies(db(), $registry));

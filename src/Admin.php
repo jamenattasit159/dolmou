@@ -27,10 +27,10 @@ function createUser(array $input): array
         checkAdminInput($agency === null);
     } else {
         checkAdminInput(is_int($agency) && in_array($role,['sender','receiver'],true));
-        $stmt = db()->prepare('SELECT type FROM agencies WHERE id=? AND active=1 FOR UPDATE');
+        $stmt = db()->prepare('SELECT code,type FROM agencies WHERE id=? AND active=1 FOR UPDATE');
         $stmt->execute([$agency]);
-        $type = $stmt->fetchColumn();
-        checkAdminInput($type && ($type === 'land') === ($role === 'sender'));
+        $office = $stmt->fetch();
+        checkAdminInput($office && eligibleAccount(['role'=>$role]+$office));
     }
     $password = bin2hex(random_bytes(12));
     db()->prepare('INSERT INTO users (username,display_name,agency_id,role,password_hash) VALUES (?,?,?,?,?)')
@@ -65,7 +65,7 @@ function saveAgency(array $input): array
     $email = $input['email'] ?? '';
     $verified = $input['email_verified'] ?? false;
     checkAdminInput(in_array($district,ANG_THONG_DISTRICTS,true)
-        && in_array($type,['land','district','municipality','sao'],true)
+        && validAgencyType($code,$type)
         && is_bool($input['active'] ?? null) && is_bool($verified) && is_string($email)
         && (($email === '' && !$verified) || (strlen($email)<=254 && filter_var($email,FILTER_VALIDATE_EMAIL))));
     $values = [$name,$district,(int)$input['active'],$email === '' ? null : $email,(int)$verified];

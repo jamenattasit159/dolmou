@@ -3,6 +3,15 @@ declare(strict_types=1);
 
 const ANG_THONG_DISTRICTS = ['เมืองอ่างทอง','ไชโย','ป่าโมก','โพธิ์ทอง','แสวงหา','วิเศษชัยชาญ','สามโก้'];
 
+const LAND_OFFICE_CODE = 'DOL15';
+
+function validAgencyType(string $code, mixed $type): bool
+{
+    return $code === LAND_OFFICE_CODE
+        ? $type === 'land'
+        : in_array($type,['district','municipality','sao'],true);
+}
+
 function databaseName(): string
 {
     return getenv('MOU_ENV') === 'test' ? 'dol_mou_test' : 'dol_mou';
@@ -78,8 +87,10 @@ function agencyRegistry(): array
 
 function importAgencies(PDO $db, array $rows): int
 {
+    $existing = $db->prepare('SELECT id,type,active FROM agencies WHERE code=? FOR UPDATE');
     $query = $db->prepare('INSERT INTO agencies (code,name,type,district,active) VALUES (?,?,?,?,?)
-        ON DUPLICATE KEY UPDATE name=VALUES(name),type=VALUES(type),district=VALUES(district),active=LEAST(active,VALUES(active))');
+        ON DUPLICATE KEY UPDATE name=VALUES(name),district=VALUES(district),active=LEAST(active,VALUES(active))');
+    $revoke = $db->prepare('UPDATE users SET session_version=session_version+1 WHERE agency_id=?');
     $db->beginTransaction();
     try {
         $seen = [];
@@ -87,12 +98,20 @@ function importAgencies(PDO $db, array $rows): int
             $code = trim($row['code'] ?? '');
             $name = trim($row['name'] ?? '');
             if ($code === '' || isset($seen[$code]) || $name === ''
-                || !in_array($row['type'] ?? null, ['land','district','municipality','sao'], true)
+                || !validAgencyType($code,$row['type'] ?? null)
                 || !in_array($row['district'] ?? null, ANG_THONG_DISTRICTS, true)
                 || !in_array($row['active'] ?? null, [0,1,'0','1'], true)) {
                 throw new InvalidArgumentException('Invalid agency at row '.(count($seen)+1));
             }
             $seen[$code] = true;
+            $existing->execute([$code]);
+            $agency = $existing->fetch();
+            if ($agency && $agency['type'] !== $row['type']) {
+                throw new InvalidArgumentException('Agency type cannot change at row '.count($seen));
+            }
+            if ($agency && $agency['active'] && !$row['active']) {
+                $revoke->execute([$agency['id']]);
+            }
             $query->execute([$code,$name,$row['type'],$row['district'],$row['active']]);
         }
         $db->commit();

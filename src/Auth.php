@@ -38,18 +38,29 @@ function rotateSession(?array $user = null): void
     }
 }
 
+function eligibleAccount(array $user): bool
+{
+    return match ($user['role']) {
+        'sender' => $user['code'] === LAND_OFFICE_CODE && $user['type'] === 'land',
+        'receiver' => $user['code'] !== null && $user['code'] !== LAND_OFFICE_CODE && $user['type'] !== 'land',
+        'admin' => $user['code'] === null,
+        default => false,
+    };
+}
+
 function currentUser(): array
 {
-    $stmt = db()->prepare('SELECT u.id,u.agency_id agency,u.role,u.display_name,u.must_change,a.name agency_name
+    $stmt = db()->prepare('SELECT u.id,u.agency_id agency,u.role,u.display_name,u.must_change,a.name agency_name,a.code,a.type
         FROM users u LEFT JOIN agencies a ON a.id=u.agency_id
         WHERE u.id=? AND u.session_version=? AND u.active=1 AND (u.agency_id IS NULL OR a.active=1)');
     $stmt->execute([$_SESSION['user_id'] ?? null,$_SESSION['session_version'] ?? null]);
     $user = $stmt->fetch();
-    if (!$user || time()-($_SESSION['last_activity'] ?? 0) >= 1800) {
+    if (!$user || !eligibleAccount($user) || time()-($_SESSION['last_activity'] ?? 0) >= 1800) {
         unset($_SESSION['user_id'],$_SESSION['session_version'],$_SESSION['last_activity']);
         throw new RuntimeException('กรุณาเข้าสู่ระบบ',401);
     }
     $_SESSION['last_activity'] = time();
+    unset($user['code'],$user['type']);
     $user['must_change'] = (bool)$user['must_change'];
     return $user;
 }
@@ -115,7 +126,7 @@ function login(array $input): array
 {
     $username = validUsername($input['username'] ?? null) ? $input['username'] : '';
     $attempt = reserveLogin($username);
-    $stmt = db()->prepare('SELECT u.id,u.session_version,u.password_hash FROM users u
+    $stmt = db()->prepare('SELECT u.id,u.session_version,u.password_hash,u.role,a.code,a.type FROM users u
         LEFT JOIN agencies a ON a.id=u.agency_id WHERE u.username=? AND u.active=1
         AND (u.agency_id IS NULL OR a.active=1)');
     $stmt->execute([$username]);
@@ -124,7 +135,7 @@ function login(array $input): array
     // Equal verification cost for missing accounts.
     $hash = $user['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
     if (!is_string($password) || strlen($password)>72 || str_contains($password,"\0")
-        || !password_verify($password,$hash) || !$user) {
+        || !password_verify($password,$hash) || !$user || !eligibleAccount($user)) {
         throw new RuntimeException('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง',401);
     }
     db()->prepare('DELETE FROM login_attempts WHERE id=?')->execute([$attempt]);

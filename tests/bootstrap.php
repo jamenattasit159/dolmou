@@ -36,11 +36,12 @@ function fixture(): array
 {
     resetTestDatabase();
     $agencies = [];
-    foreach (['sender'=>'land','receiver'=>'municipality','other'=>'sao'] as $code=>$type) {
+    foreach (['DOL15'=>'land','receiver'=>'municipality','other'=>'sao'] as $code=>$type) {
         $agencies[] = ['code'=>$code,'name'=>"ทดสอบ $code",'type'=>$type,'district'=>'ไชโย','active'=>1];
     }
     importAgencies(db(), $agencies);
     $ids = db()->query('SELECT code,id FROM agencies')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $ids['sender'] = $ids['DOL15'];
     $insert = db()->prepare('INSERT INTO users (agency_id,username,display_name,role,password_hash,must_change) VALUES (?,?,?,?,?,0)');
     $hash = password_hash('Demo-Password-123!', PASSWORD_DEFAULT);
     $users = [];

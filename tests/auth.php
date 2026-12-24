@@ -70,6 +70,15 @@ same(401,api('login',null,['username'=>'new','password'=>$reset['password']])->s
 
 $agency = ['code'=>'demo','name'=>'ทดสอบ','type'=>'district','district'=>'ไชโย','active'=>true,
            'email'=>'test@example.invalid','email_verified'=>true];
+same(422,api('admin.saveAgency','admin',['type'=>'land']+$agency)->status);
+db()->exec("INSERT INTO agencies (code,name,type,district) VALUES ('extra','ทดสอบ','land','ไชโย')");
+$sender = ['username'=>'new-sender','display_name'=>'ทดสอบ','role'=>'sender'];
+same(422,api('admin.createUser',null,['agency'=>(int)db()->lastInsertId()]+$sender)->status);
+db()->exec("UPDATE users SET agency_id=(SELECT id FROM agencies WHERE code='extra') WHERE username='sender'");
+same(401,api('session','sender')->status);
+db()->exec("UPDATE users SET agency_id=(SELECT id FROM agencies WHERE code='DOL15') WHERE username='sender'");
+db()->exec("DELETE FROM agencies WHERE code='extra'");
+same(200,api('admin.createUser','admin',['agency'=>$users['sender']['agency']]+$sender)->status);
 same(422,api('admin.saveAgency','admin',['email'=>'bad']+$agency)->status);
 $id = api('admin.saveAgency',null,$agency)->data['id'];
 same(4,count(api('admin.agencies')->data));

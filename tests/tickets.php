@@ -57,6 +57,7 @@ try {
 $_FILES = [];
 foreach ([['receiver_id'=>$sender],['receiver_id'=>[$receiver]],['visit_date'=>'2099-02-29'],
           ['visit_date'=>$today->modify('-1 day')->format('Y-m-d')],['subject'=>' '],
+          ['applicant'=>" \0 "],['subject'=>"รับ\0รอง"],['note'=>"ทดสอบ\0"],
           ['sender_id'=>$sender],['request_id'=>'']] as $invalid) {
     same(422,api('tickets.create','sender',$invalid+$new)->status);
 }
@@ -94,6 +95,7 @@ same(409,changeTicket('receiver','close',1,['received'=>true])->status);
 same([200,409],concurrentAcceptStatuses($id));
 same(403,changeTicket('sender','close',2,['received'=>true])->status);
 same(422,changeTicket('receiver','block',2,['message'=>'  '])->status);
+same(422,changeTicket('receiver','block',2,['message'=>" \0 "])->status);
 same(409,changeTicket('receiver','block',1,['message'=>'ปัญหา'])->status);
 same('blocked',changeTicket('receiver','block',2,['message'=>'ปัญหา'])->data['status']);
 same(200,changeTicket('receiver','block',2,['message'=>'ปัญหา'])->status);

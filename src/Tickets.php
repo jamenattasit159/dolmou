@@ -13,8 +13,10 @@ function ticketInput(bool $valid): void
 
 function ticketText(mixed $text,int $max): string
 {
-    ticketInput(is_string($text) && preg_match('/\S/u',$text) && mb_strlen($text)<=$max);
-    return trim($text);
+    ticketInput(is_string($text) && !str_contains($text,"\0"));
+    $text = trim($text);
+    ticketInput(preg_match('/\S/u',$text) && mb_strlen($text)<=$max);
+    return $text;
 }
 
 function ticketDate(mixed $date): string
@@ -125,7 +127,7 @@ function createTicket(array $actor,array $input): int
     $date = ticketDate($input['visit_date'] ?? null);
     ticketInput($date >= (new DateTimeImmutable('today',new DateTimeZone('Asia/Bangkok')))->format('Y-m-d'));
     $note = $input['note'] ?? '';
-    ticketInput(is_string($note) && strlen($note)<=65535);
+    ticketInput(is_string($note) && !str_contains($note,"\0") && strlen($note)<=65535);
     db()->prepare('INSERT INTO tickets (sender_id,receiver_id,created_by,applicant,subject,note,visit_date)
         VALUES (?,?,?,?,?,?,?)')->execute([$actor['agency'],$receiver,$actor['id'],
             ticketText($input['applicant'] ?? null,200),ticketText($input['subject'] ?? null,500),trim($note),$date]);

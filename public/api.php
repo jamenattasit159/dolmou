@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/../src/Admin.php';
+require_once __DIR__.'/../src/Tickets.php';
 
 function dispatch(string $action,array $payload = []): mixed
 {
@@ -23,6 +24,9 @@ function dispatch(string $action,array $payload = []): mixed
         return sessionData();
     }
     $actor = actor();
+    if (str_starts_with($action,'tickets.')) {
+        return ticketAction($action,$actor,$payload);
+    }
     if (str_starts_with($action,'admin.')) {
         return adminAction($action,$actor,$payload);
     }

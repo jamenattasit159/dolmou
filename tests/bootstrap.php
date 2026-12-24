@@ -82,4 +82,6 @@ function api(string $action, ?string $name = null, array $payload = []): object
     }
 }
 
-resetTestDatabase();
+if (!defined('MOU_TEST_WORKER')) {
+    resetTestDatabase();
+}

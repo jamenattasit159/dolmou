@@ -1,0 +1,210 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__.'/Auth.php';
+require_once __DIR__.'/Events.php';
+
+function ticketInput(bool $valid): void
+{
+    if (!$valid) {
+        throw new RuntimeException('กรุณาตรวจสอบข้อมูลเรื่องอีกครั้ง',422);
+    }
+}
+
+function ticketText(mixed $text,int $max): string
+{
+    ticketInput(is_string($text) && preg_match('/\S/u',$text) && mb_strlen($text)<=$max);
+    return trim($text);
+}
+
+function ticketDate(mixed $date): string
+{
+    ticketInput(is_string($date) && preg_match('/^([1-9]\d{3})-(\d\d)-(\d\d)$/D',$date,$parts)
+        && checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1]));
+    return $date;
+}
+
+function ticketScope(array $actor): string
+{
+    return match ($actor['role']) {
+        'sender'=>'t.sender_id=?',
+        'receiver'=>'t.receiver_id=?',
+        default=>throw new RuntimeException('ไม่มีสิทธิ์เข้าถึงเรื่อง',403),
+    };
+}
+
+const TICKET_SELECT = "SELECT t.*,CONCAT('MOU-',LPAD(t.id,GREATEST(6,LENGTH(t.id)),'0')) case_number,
+    s.name sender_name,r.name receiver_name,u.display_name creator_name
+    FROM tickets t JOIN agencies s ON s.id=t.sender_id JOIN agencies r ON r.id=t.receiver_id
+    JOIN users u ON u.id=t.created_by WHERE ";
+
+function ticket(array $actor,int $id,bool $lock=false): array
+{
+    // For mutations lock only the ticket, avoiding locks on shared agency and creator rows.
+    $sql = ($lock ? 'SELECT t.* FROM tickets t WHERE ' : TICKET_SELECT).ticketScope($actor).' AND t.id=?';
+    $stmt = db()->prepare($sql.($lock ? ' FOR UPDATE' : ''));
+    $stmt->execute([$actor['agency'],$id]);
+    $row = $stmt->fetch();
+    if (!$row) {
+        throw new RuntimeException('ไม่พบเรื่อง',404);
+    }
+    return $row;
+}
+
+function ticketDetail(array $actor,int $id): array
+{
+    return transaction(function() use ($actor,$id) {
+        $row = ticket($actor,$id);
+        $history = db()->prepare('SELECT h.status,h.received,h.created_at,h.user_id,u.display_name,a.name agency_name
+            FROM status_history h JOIN users u ON h.user_id=u.id JOIN agencies a ON u.agency_id=a.id
+            WHERE h.ticket_id=? ORDER BY h.id');
+        $history->execute([$id]);
+        return $row+['history'=>$history->fetchAll()];
+    });
+}
+
+function ticketList(array $actor,array $input): array
+{
+    $sql = TICKET_SELECT.ticketScope($actor);
+    $params = [$actor['agency']];
+    foreach (['from'=>'>=','to'=>'<='] as $key=>$operator) {
+        if (isset($input[$key])) {
+            $sql .= " AND t.visit_date $operator ?";
+            $params[] = ticketDate($input[$key]);
+        }
+    }
+    if (isset($input['status'])) {
+        ticketInput(in_array($input['status'],['pending','processing','blocked','closed'],true));
+        $sql .= ' AND t.status=?';
+        $params[] = $input['status'];
+    }
+    if (isset($input['receiver_id'])) {
+        ticketInput(is_int($input['receiver_id']));
+        $sql .= ' AND t.receiver_id=?';
+        $params[] = $input['receiver_id'];
+    }
+    if (isset($input['q']) && $input['q'] !== '') {
+        $sql .= " HAVING LOCATE(?,CONCAT_WS(' ',case_number,applicant,subject,receiver_name,sender_name))>0";
+        $params[] = ticketText($input['q'],500);
+    }
+    $stmt = db()->prepare($sql.' ORDER BY t.updated_at DESC,t.id DESC');
+    $stmt->execute($params);
+    return $stmt->fetchAll();
+}
+
+// Call first in the write transaction. Serialize retries per account even before a ticket exists.
+function previousCommand(array $actor,mixed $request,string $action,?int $ticket=null): ?int
+{
+    ticketInput(is_string($request) && preg_match('/^[a-zA-Z0-9._:-]{1,100}$/D',$request));
+    db()->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$actor['id']]);
+    $stmt = db()->prepare('SELECT action,ticket_id,result_id FROM commands WHERE user_id=? AND request_id=?');
+    $stmt->execute([$actor['id'],$request]);
+    $command = $stmt->fetch();
+    if (!$command) {
+        return null;
+    }
+    if ($command['action'] !== $action || ($ticket !== null && $command['ticket_id'] !== $ticket)) {
+        throw new RuntimeException('รหัสคำสั่งนี้ถูกใช้แล้ว',409);
+    }
+    return $command['result_id'];
+}
+
+function saveCommand(array $actor,string $request,string $action,int $ticket,int $result): void
+{
+    db()->prepare('INSERT INTO commands (user_id,request_id,action,ticket_id,result_id) VALUES (?,?,?,?,?)')
+        ->execute([$actor['id'],$request,$action,$ticket,$result]);
+}
+
+function createTicket(array $actor,array $input): int
+{
+    $receiver = $input['receiver_id'] ?? null;
+    ticketInput(is_int($receiver));
+    $stmt = db()->prepare("SELECT id FROM agencies WHERE id=? AND active=1 AND type<>'land' AND code<>? LOCK IN SHARE MODE");
+    $stmt->execute([$receiver,LAND_OFFICE_CODE]);
+    ticketInput((bool)$stmt->fetchColumn());
+    $date = ticketDate($input['visit_date'] ?? null);
+    ticketInput($date >= (new DateTimeImmutable('today',new DateTimeZone('Asia/Bangkok')))->format('Y-m-d'));
+    $note = $input['note'] ?? '';
+    ticketInput(is_string($note) && strlen($note)<=65535);
+    db()->prepare('INSERT INTO tickets (sender_id,receiver_id,created_by,applicant,subject,note,visit_date)
+        VALUES (?,?,?,?,?,?,?)')->execute([$actor['agency'],$receiver,$actor['id'],
+            ticketText($input['applicant'] ?? null,200),ticketText($input['subject'] ?? null,500),trim($note),$date]);
+    return (int)db()->lastInsertId();
+}
+
+function transitionTicket(array $actor,array $input,string $action): string
+{
+    $id = $input['id'];
+    $row = ticket($actor,$id,true);
+    [$before,$after] = match ($action) {
+        'accept'=>['pending','processing'],
+        'block'=>['processing','blocked'],
+        'resolve'=>['blocked','processing'],
+        'close'=>['processing','closed'],
+    };
+    ticketInput(is_int($input['version'] ?? null));
+    if ($row['version'] !== $input['version'] || $row['status'] !== $before) {
+        throw new RuntimeException('สถานะเปลี่ยนแล้ว กรุณาโหลดข้อมูลล่าสุด',409);
+    }
+    if ($action === 'block') {
+        $message = ticketText($input['message'] ?? null,4000);
+        db()->prepare('INSERT INTO messages (ticket_id,user_id,body) VALUES (?,?,?)')
+            ->execute([$id,$actor['id'],$message]);
+    }
+    if ($action === 'close') {
+        ticketInput(($input['received'] ?? null) === true);
+    }
+    db()->prepare("UPDATE tickets SET status=?,version=version+1,closed_at=IF(?='closed',UTC_TIMESTAMP(),NULL) WHERE id=?")
+        ->execute([$after,$after,$id]);
+    return $after;
+}
+
+function ticketAction(string $route,array $actor,array $input): array
+{
+    ticketScope($actor);
+    $fields = match ($route) {
+        'tickets.destinations'=>[],
+        'tickets.list'=>['q','from','to','receiver_id','status'],
+        'tickets.get'=>['id'],
+        'tickets.create'=>['receiver_id','applicant','subject','note','visit_date','request_id'],
+        'tickets.transition'=>['id','version','request_id','action','message','received'],
+        default=>throw new RuntimeException('ไม่พบคำสั่ง',404),
+    };
+    ticketInput(!array_diff(array_keys($input),$fields));
+    if ($route === 'tickets.list') {
+        return ticketList($actor,$input);
+    }
+    if ($route === 'tickets.get') {
+        ticketInput(is_int($input['id'] ?? null));
+        return ticketDetail($actor,$input['id']);
+    }
+    $create = $route === 'tickets.create';
+    if ($actor['role'] !== ($route === 'tickets.transition' ? 'receiver' : 'sender')) {
+        throw new RuntimeException('ไม่มีสิทธิ์ดำเนินการ',403);
+    }
+    if ($route === 'tickets.destinations') {
+        $stmt = db()->prepare("SELECT id,code,name,type,district FROM agencies
+            WHERE active=1 AND type<>'land' AND code<>? ORDER BY district,type,name");
+        $stmt->execute([LAND_OFFICE_CODE]);
+        return $stmt->fetchAll();
+    }
+    $id = transaction(function() use ($actor,$input,$create) {
+        $action = $create ? 'create' : ($input['action'] ?? null);
+        if (!$create) {
+            ticketInput(is_int($input['id'] ?? null) && in_array($action,['accept','block','resolve','close'],true));
+        }
+        $request = $input['request_id'] ?? null;
+        $prior = previousCommand($actor,$request,$action,$input['id'] ?? null);
+        if ($prior !== null) {
+            return $prior;
+        }
+        $id = $create ? createTicket($actor,$input) : $input['id'];
+        $status = $create ? 'pending' : transitionTicket($actor,$input,$action);
+        db()->prepare('INSERT INTO status_history (ticket_id,user_id,status,received) VALUES (?,?,?,?)')
+            ->execute([$id,$actor['id'],$status,(int)($status==='closed')]);
+        saveCommand($actor,$request,$action,$id,$id);
+        emitEvent(db(),$id,$create ? 'created' : 'status',$actor['id']);
+        return $id;
+    });
+    return ticketDetail($actor,$id);
+}

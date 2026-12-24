@@ -1,0 +1,5 @@
+Options -Indexes -MultiViews
+RewriteEngine On
+RewriteRule "(^|/)\." - [F,NC]
+RewriteRule "^(?:$|index\.php$|public/)" - [L,NC]
+RewriteRule "^" - [F]

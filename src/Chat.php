@@ -36,6 +36,7 @@ function chatAction(string $action,array $actor,array $input): array
     $message = $input['message_id'] ?? null;
     ticketInput(count($input)===2 && is_int($message));
     transaction(function() use ($actor,$id,$message) {
+        lockTicketActor($actor);
         ticket($actor,$id,true);
         $stmt = db()->prepare('SELECT id FROM messages WHERE ticket_id=? AND id=?');
         $stmt->execute([$id,$message]);

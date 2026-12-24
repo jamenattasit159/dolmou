@@ -1,8 +1,38 @@
 <?php
 declare(strict_types=1);
 
+if (($argv[1] ?? '')==='read') {
+    define('MOU_TEST_WORKER',true);
+}
 require __DIR__.'/bootstrap.php';
 require __DIR__.'/../public/api.php';
+
+if (defined('MOU_TEST_WORKER')) {
+    loginAs('receiver');
+    echo "ready\n";
+    echo api('chat.read',null,['id'=>(int)$argv[2],'message_id'=>(int)$argv[3]])->status;
+    exit;
+}
+
+function readDuringSend(array $actor,array $read): void
+{
+    db()->beginTransaction();
+    try {
+        previousCommand($actor,'concurrent','message',$read['id']);
+        $proc = proc_open([PHP_BINARY,__FILE__,'read',(string)$read['id'],(string)$read['message_id']],
+            [STDIN,['pipe','w'],STDERR],$pipes);
+        same('ready',trim(fgets($pipes[1])));
+        usleep(200000);
+        // A read waiting on this sender's account must leave the ticket available.
+        db()->prepare('SELECT id FROM tickets WHERE id=? FOR UPDATE NOWAIT')->execute([$read['id']]);
+    } finally {
+        db()->rollBack();
+        $status = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        same(0,proc_close($proc));
+    }
+    same('200',$status);
+}
 
 $users = fixture();
 $create = ['applicant'=>'สมมติ','subject'=>'ทดสอบ','visit_date'=>'2099-01-01',
@@ -28,6 +58,7 @@ same('ทดสอบ DOL15',$message['agency_name']);
 $read = $key+['message_id'=>$message['id']];
 same(404,api('chat.read','other',$read)->status);
 same(422,api('chat.read','receiver',$key+['message_id'=>PHP_INT_MAX])->status);
+readDuringSend($users['receiver'],$read);
 same(200,api('chat.read','receiver',$read)->status);
 same(0,api('tickets.list','receiver')->data[0]['unread']);
 same(1,api('tickets.list','colleague')->data[0]['unread']);

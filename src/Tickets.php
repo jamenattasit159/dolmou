@@ -100,11 +100,17 @@ function ticketList(array $actor,array $input): array
     return $stmt->fetchAll();
 }
 
+// Lock the account before the ticket, including writes that reference users through a foreign key.
+function lockTicketActor(array $actor): void
+{
+    db()->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$actor['id']]);
+}
+
 // Call first in the write transaction. Serialize retries per account even before a ticket exists.
 function previousCommand(array $actor,mixed $request,string $action,?int $ticket=null): ?int
 {
     ticketInput(is_string($request) && preg_match('/^[a-zA-Z0-9._:-]{1,100}$/D',$request));
-    db()->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$actor['id']]);
+    lockTicketActor($actor);
     $stmt = db()->prepare('SELECT action,ticket_id,result_id FROM commands WHERE user_id=? AND request_id=?');
     $stmt->execute([$actor['id'],$request]);
     $command = $stmt->fetch();

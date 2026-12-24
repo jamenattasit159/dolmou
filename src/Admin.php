@@ -96,6 +96,9 @@ function adminAction(string $action,array $actor,array $input): array
         'admin.users'=>'SELECT id,username,display_name,agency_id agency,role,active,must_change FROM users ORDER BY username',
         'admin.agencies'=>'SELECT * FROM agencies ORDER BY district,name',
         'admin.audit'=>'SELECT * FROM audit_log ORDER BY id DESC LIMIT 500',
+        'admin.mail'=>"SELECT q.id,q.agency_id,a.name agency_name,q.state,q.attempts,q.created_at,q.available_at
+            FROM mail_queue q JOIN agencies a ON a.id=q.agency_id
+            WHERE q.state IN ('retry','failed') ORDER BY q.id DESC LIMIT 500",
     ];
     if (isset($queries[$action])) {
         return db()->query($queries[$action])->fetchAll();

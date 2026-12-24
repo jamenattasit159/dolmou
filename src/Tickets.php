@@ -37,6 +37,7 @@ function ticketScope(array $actor): string
 
 const TICKET_SELECT = "SELECT t.*,CONCAT('MOU-',LPAD(t.id,GREATEST(6,LENGTH(t.id)),'0')) case_number,
     s.name sender_name,r.name receiver_name,u.display_name creator_name,
+    EXISTS(SELECT 1 FROM ratings x WHERE x.ticket_id=t.id) rated,
     (SELECT COUNT(*) FROM messages m WHERE m.ticket_id=t.id AND m.user_id<>?
         AND m.id>COALESCE(tr.message_id,0)) unread
     FROM tickets t JOIN agencies s ON s.id=t.sender_id JOIN agencies r ON r.id=t.receiver_id

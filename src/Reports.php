@@ -19,14 +19,15 @@ function rateTicket(array $actor,array $input): array
             throw new RuntimeException('ประเมินได้หลังปิดเรื่องแล้วเท่านั้น',409);
         }
         if ($prior===null) {
-            // A current read after locking the ticket also sees a concurrent colleague's rating.
-            $existing = db()->prepare('SELECT ticket_id FROM ratings WHERE ticket_id=? FOR UPDATE');
-            $existing->execute([$id]);
-            if ($existing->fetchColumn()) {
-                throw new RuntimeException('เรื่องนี้ได้รับการประเมินแล้ว',409);
+            try {
+                db()->prepare('INSERT INTO ratings (ticket_id,user_id,score) VALUES (?,?,?)')
+                    ->execute([$id,$actor['id'],$score]);
+            } catch (PDOException $e) {
+                if (($e->errorInfo[1] ?? null) !== 1062) {
+                    throw $e;
+                }
+                throw new RuntimeException('เรื่องนี้ได้รับการประเมินแล้ว',409,$e);
             }
-            db()->prepare('INSERT INTO ratings (ticket_id,user_id,score) VALUES (?,?,?)')
-                ->execute([$id,$actor['id'],$score]);
             saveCommand($actor,$request,'rate',$id,$id);
         }
         return ['id'=>$id,'rated'=>true];

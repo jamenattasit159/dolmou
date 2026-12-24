@@ -2,12 +2,14 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/../src/Admin.php';
-require_once __DIR__.'/../src/Tickets.php';
+require_once __DIR__.'/../src/Chat.php';
+require_once __DIR__.'/../src/Stream.php';
 
 function dispatch(string $action,array $payload = []): mixed
 {
+    $touch = $action!=='events.list' && ($_SERVER['HTTP_X_MOU_BACKGROUND'] ?? '')!=='1';
     if ($action === 'session') {
-        return sessionData();
+        return sessionData($touch);
     }
     requireCsrf();
     if ($action === 'login') {
@@ -23,7 +25,14 @@ function dispatch(string $action,array $payload = []): mixed
         rotateSession();
         return sessionData();
     }
-    $actor = actor();
+    $actor = actor($touch);
+    if ($action==='events.list') {
+        ticketInput(count($payload)===1 && is_int($payload['cursor'] ?? null));
+        return changes($actor,$payload['cursor']);
+    }
+    if ($action==='chat.send' || $action==='chat.read') {
+        return chatAction($action,$actor,$payload);
+    }
     if (str_starts_with($action,'tickets.')) {
         return ticketAction($action,$actor,$payload);
     }

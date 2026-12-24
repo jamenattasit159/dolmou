@@ -48,7 +48,7 @@ function eligibleAccount(array $user): bool
     };
 }
 
-function currentUser(): array
+function currentUser(bool $touch=true): array
 {
     $stmt = db()->prepare('SELECT u.id,u.agency_id agency,u.role,u.display_name,u.must_change,a.name agency_name,a.code,a.type
         FROM users u LEFT JOIN agencies a ON a.id=u.agency_id
@@ -59,24 +59,26 @@ function currentUser(): array
         unset($_SESSION['user_id'],$_SESSION['session_version'],$_SESSION['last_activity']);
         throw new RuntimeException('กรุณาเข้าสู่ระบบ',401);
     }
-    $_SESSION['last_activity'] = time();
+    if ($touch) {
+        $_SESSION['last_activity'] = time();
+    }
     unset($user['code'],$user['type']);
     $user['must_change'] = (bool)$user['must_change'];
     return $user;
 }
 
-function actor(): array
+function actor(bool $touch=true): array
 {
-    $user = currentUser();
+    $user = currentUser($touch);
     if ($user['must_change']) {
         throw new RuntimeException('กรุณาเปลี่ยนรหัสผ่านชั่วคราว',403);
     }
     return ['id'=>$user['id'],'agency'=>(int)$user['agency'],'role'=>$user['role']];
 }
 
-function sessionData(): array
+function sessionData(bool $touch=true): array
 {
-    return ['csrf'=>$_SESSION['csrf'],'user'=>isset($_SESSION['user_id']) ? currentUser() : null];
+    return ['csrf'=>$_SESSION['csrf'],'user'=>isset($_SESSION['user_id']) ? currentUser($touch) : null];
 }
 
 function audit(int $actor, string $action, int $target): void

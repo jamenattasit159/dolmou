@@ -36,16 +36,18 @@ function ticketScope(array $actor): string
 }
 
 const TICKET_SELECT = "SELECT t.*,CONCAT('MOU-',LPAD(t.id,GREATEST(6,LENGTH(t.id)),'0')) case_number,
-    s.name sender_name,r.name receiver_name,u.display_name creator_name
+    s.name sender_name,r.name receiver_name,u.display_name creator_name,
+    (SELECT COUNT(*) FROM messages m WHERE m.ticket_id=t.id AND m.user_id<>?
+        AND m.id>COALESCE(tr.message_id,0)) unread
     FROM tickets t JOIN agencies s ON s.id=t.sender_id JOIN agencies r ON r.id=t.receiver_id
-    JOIN users u ON u.id=t.created_by WHERE ";
+    JOIN users u ON u.id=t.created_by LEFT JOIN ticket_reads tr ON tr.ticket_id=t.id AND tr.user_id=? WHERE ";
 
 function ticket(array $actor,int $id,bool $lock=false): array
 {
     // For mutations lock only the ticket, avoiding locks on shared agency and creator rows.
     $sql = ($lock ? 'SELECT t.* FROM tickets t WHERE ' : TICKET_SELECT).ticketScope($actor).' AND t.id=?';
     $stmt = db()->prepare($sql.($lock ? ' FOR UPDATE' : ''));
-    $stmt->execute([$actor['agency'],$id]);
+    $stmt->execute($lock ? [$actor['agency'],$id] : [$actor['id'],$actor['id'],$actor['agency'],$id]);
     $row = $stmt->fetch();
     if (!$row) {
         throw new RuntimeException('ไม่พบเรื่อง',404);
@@ -61,14 +63,18 @@ function ticketDetail(array $actor,int $id): array
             FROM status_history h JOIN users u ON h.user_id=u.id JOIN agencies a ON u.agency_id=a.id
             WHERE h.ticket_id=? ORDER BY h.id');
         $history->execute([$id]);
-        return $row+['history'=>$history->fetchAll()];
+        $messages = db()->prepare('SELECT m.id,m.user_id,m.body,m.created_at,u.display_name,a.name agency_name
+            FROM messages m JOIN users u ON m.user_id=u.id JOIN agencies a ON u.agency_id=a.id
+            WHERE m.ticket_id=? ORDER BY m.id');
+        $messages->execute([$id]);
+        return $row+['history'=>$history->fetchAll(),'messages'=>$messages->fetchAll()];
     });
 }
 
 function ticketList(array $actor,array $input): array
 {
     $sql = TICKET_SELECT.ticketScope($actor);
-    $params = [$actor['agency']];
+    $params = [$actor['id'],$actor['id'],$actor['agency']];
     foreach (['from'=>'>=','to'=>'<='] as $key=>$operator) {
         if (isset($input[$key])) {
             $sql .= " AND t.visit_date $operator ?";

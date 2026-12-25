@@ -74,10 +74,14 @@ export async function openChat(id){
  feedback.role='alert'
  thread.role='log'
  thread.tabIndex=0
- const draft=drafts.get(id)||{text:''}
+ const draft=drafts.get(id)||{text:'',revision:0}
  drafts.set(id,draft)
  const text=Object.assign(el('textarea','textarea'),{placeholder:'พิมพ์ข้อความ…',ariaLabel:'ข้อความ',maxLength:4000,rows:2,required:true,value:draft.text})
- text.oninput=()=>{draft.text=text.value}
+ text.oninput=()=>{
+   draft.text=text.value
+   draft.revision++
+   if(draft.error){draft.error='';syncSend()}
+ }
  const send=btn('ส่ง',null,'btn primary','send')
  const composer=el('form','composer',text,send)
  const body=el('section','conversation',info,actions,thread,feedback,composer)
@@ -85,7 +89,8 @@ export async function openChat(id){
  const receiver=state.user.role==='receiver'
  let seq=0,last=null
  const dispose=()=>document.removeEventListener('visibilitychange',visible)
- chat={id,load,dispose,dialog}
+ chat={id,load,dispose,dialog,syncSend}
+ syncSend()
  dialog.addEventListener('close',()=>{
    dispose()
    if(chat?.dialog!==dialog)return
@@ -172,29 +177,36 @@ export async function openChat(id){
      api('chat.read',{id,message_id:t.messages.at(-1).id},true).then(()=>state.refresh()).catch(e=>feedback.textContent=e.message)
    }
  }
+ function syncSend(){
+   send.disabled=!!draft.pending
+   text.value=draft.text
+   if(composer.hidden)return
+   feedback.textContent=draft.pending?'กำลังส่ง…':draft.error||''
+   send.lastChild.textContent=draft.error?'ลองใหม่':'ส่ง'
+ }
  composer.onsubmit=async e=>{
    e.preventDefault()
-   if(send.disabled||!text.value.trim())return
+   if(draft.pending||!text.value.trim())return
    if(draft.payload?.text!==text.value)draft.payload={id,text:text.value,request_id:uuid()}
-   send.disabled=true
-   text.readOnly=true
-   feedback.textContent='กำลังส่ง…'
+   const revision=draft.revision
+   draft.pending=true
+   draft.error=''
+   syncSend()
    try{
      await api('chat.send',draft.payload)
-     text.value=draft.text=''
+     if(draft.revision===revision)draft.text=''
      draft.payload=null
-     feedback.textContent=''
-     send.textContent='ส่ง'
-     text.focus()
+     if(dialog.open)text.focus()
    }catch(e){
-     send.textContent='ลองใหม่'
-     feedback.textContent='ส่งไม่สำเร็จ · '+e.message
+     draft.error='ส่งไม่สำเร็จ · '+e.message
      return
    }finally{
-     send.disabled=false
-     text.readOnly=false
+     draft.pending=false
+     if(drafts.get(id)===draft&&chat?.id===id)chat.syncSend()
    }
-   try{await load(true)}catch(e){feedback.textContent=e.message}
+   if(drafts.get(id)===draft&&chat?.id===id){
+     try{await chat.load(true)}catch(e){feedback.textContent=e.message}
+   }
  }
  text.onkeydown=e=>{
    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();composer.requestSubmit()}

@@ -219,9 +219,14 @@ async function reports(body){
  const form=submit(el('form','filters panel',...dateFields(),btn('ดูรายงาน',null,'btn primary'),download),data=>load(clean(data)))
  async function load(query,background=false){
    const n=++seq
+   if(!background){
+     params=query
+     download.disabled=true
+     area.replaceChildren()
+   }
    const stats=await api('reports.summary',query,background)
    if(n!==seq||!body.isConnected)return
-   params=query
+   download.disabled=false
    const rating=s=>'ความพึงพอใจ '+(s.rating_average??'–')+' / 5 จาก '+s.rating_count+' คะแนนประเมิน'
    area.replaceChildren(el('div','metrics',...metrics(stats)),el('div','panel',rating(stats)))
    if(stats.by_receiver){

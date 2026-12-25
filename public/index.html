@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="th" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DOL MOU · ระบบแจ้งข้อมูลล่วงหน้า</title>
+<link rel="icon" href="public/assets/seal.png">
+<link rel="stylesheet" href="public/dist.css">
+<script type="module" src="public/app.js"></script>
+</head>
+<body>
+<main id="login">
+  <section class="hero-art">
+    <img alt="กรมที่ดิน" src="public/assets/seal.png">
+    <h1>DOL MOU</h1>
+    <div>ระบบแจ้งข้อมูลล่วงหน้า</div>
+    <p>สำนักงานที่ดินจังหวัดอ่างทอง</p>
+  </section>
+  <section class="access">
+    <form id="auth" method="post">
+      <div class="eyebrow">Department of Lands</div>
+      <h2>เข้าสู่ระบบ</h2>
+      <p>กรอกชื่อผู้ใช้และรหัสผ่านเพื่อเข้าใช้งานระบบ</p>
+      <label>ชื่อผู้ใช้
+        <span><i data-icon="user"></i><input name="username" autocomplete="username" placeholder="กรอกชื่อผู้ใช้" maxlength="100" required></span>
+      </label>
+      <label>รหัสผ่าน
+        <span><i data-icon="lock"></i><input name="password" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน" required>
+        <button type="button" id="eye" aria-label="แสดงรหัสผ่าน" aria-pressed="false"><i data-icon="eye"></i></button></span>
+      </label>
+      <div role="alert"></div>
+      <button class="btn primary" disabled>เข้าสู่ระบบ <i data-icon="arrow"></i></button>
+      <details><summary>ลืมรหัสผ่าน?</summary>ติดต่อผู้ดูแลระบบเพื่อขอรหัสผ่านชั่วคราวใหม่ แล้วเปลี่ยนทันทีเมื่อเข้าสู่ระบบ</details>
+    </form>
+    <footer><i data-icon="shield"></i>สำหรับเจ้าหน้าที่ที่ได้รับอนุญาตเท่านั้น</footer>
+  </section>
+</main>
+<div id="app" hidden></div>
+<div id="notice" role="status"></div>
+</body>
+</html>

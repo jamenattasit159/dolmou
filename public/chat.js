@@ -179,6 +179,7 @@ export async function openChat(id){
  }
  function syncSend(){
    send.disabled=!!draft.pending
+   text.readOnly=!!draft.pending
    text.value=draft.text
    if(composer.hidden)return
    feedback.textContent=draft.pending?'กำลังส่ง…':draft.error||''

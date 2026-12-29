@@ -22,6 +22,7 @@ export function watch(){
    if(stopped||event.id<=cursor)return
    cursor=event.id
    if(!initial){
+     if(event.incoming)state.showIncoming?.(event)
      changed.add(event.ticket_id)
      clearTimeout(timer)
      timer=setTimeout(refresh,150)

@@ -1,5 +1,5 @@
 Options -Indexes -MultiViews
 RewriteEngine On
 RewriteRule "(^|/)\." - [F,NC]
-RewriteRule "^(?:$|index\.php$|public/)" - [L,NC]
+RewriteRule "^(?:$|index\.php$|sw\.js$|manifest\.webmanifest$|public/)" - [L,NC]
 RewriteRule "^" - [F]

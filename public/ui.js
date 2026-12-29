@@ -14,6 +14,7 @@ const paths = {
  logout:'M10 4H4v16h6M9 12h12m-5-5 5 5-5 5',
  agency:'M2 9l10-6 10 6zM5 12v6m5-6v6m4-6v6m5-6v6M2 21h20',
  mail:'M2 5h20v14H2zM2 5l10 8L22 5',
+ bell:'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9 M13.7 21a2 2 0 0 1-3.4 0',
 }
 export function icon(name) {
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')

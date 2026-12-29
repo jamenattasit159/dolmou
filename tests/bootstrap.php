@@ -26,8 +26,8 @@ function resetTestDatabase(): void
     installSchema();
     $db = db();
     same('dol_mou_test', $db->query('SELECT DATABASE()')->fetchColumn());
-    foreach (['mail_queue','events','ratings','status_history','ticket_reads','messages','commands',
-              'tickets','audit_log','login_attempts','users','agencies'] as $table) {
+    foreach (['push_subscriptions','mail_queue','events','ratings','status_history','ticket_reads','messages','commands',
+              'tickets','audit_log','login_attempts','users','agencies','settings'] as $table) {
         $db->exec("DELETE FROM dol_mou_test.$table");
     }
 }

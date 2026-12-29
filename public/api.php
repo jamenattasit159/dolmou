@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__.'/../src/Admin.php';
 require_once __DIR__.'/../src/Chat.php';
+require_once __DIR__.'/../src/Push.php';
 require_once __DIR__.'/../src/Stream.php';
 require_once __DIR__.'/../src/Reports.php';
 
@@ -40,6 +41,9 @@ function dispatch(string $action,array $payload = []): mixed
     }
     if ($action==='tickets.rate') {
         return rateTicket($actor,$payload);
+    }
+    if (str_starts_with($action,'push.')) {
+        return pushAction($action,$actor,$payload);
     }
     if (str_starts_with($action,'tickets.')) {
         return ticketAction($action,$actor,$payload);

@@ -5,7 +5,8 @@ require_once __DIR__.'/Tickets.php';
 
 function sendText(array $actor,int $ticket,string $text,string $requestId): int
 {
-    return transaction(function() use ($actor,$ticket,$text,$requestId) {
+    $eventId = null;
+    $id = transaction(function() use ($actor,$ticket,$text,$requestId,&$eventId) {
         $prior = previousCommand($actor,$requestId,'message',$ticket);
         $row = ticket($actor,$ticket,true);
         if ($prior !== null) {
@@ -19,9 +20,13 @@ function sendText(array $actor,int $ticket,string $text,string $requestId): int
         $id = (int)db()->lastInsertId();
         db()->prepare('UPDATE tickets SET updated_at=UTC_TIMESTAMP() WHERE id=?')->execute([$ticket]);
         saveCommand($actor,$requestId,'message',$ticket,$id);
-        emitEvent(db(),$ticket,'message',$actor['id']);
+        $eventId = emitEvent(db(),$ticket,'message',$actor['id']);
         return $id;
     });
+    if ($eventId !== null) {
+        sendPushForEvent($eventId,$ticket,'message',$actor['id']);
+    }
+    return $id;
 }
 
 function chatAction(string $action,array $actor,array $input): array

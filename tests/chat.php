@@ -77,7 +77,9 @@ same(200,api('session')->status);
 same($activity,$_SESSION['last_activity']);
 unset($_SERVER['HTTP_X_MOU_BACKGROUND']);
 same(2,count($events));
-same(['id','ticket_id'],array_keys($events[0]));
+same(['id','ticket_id','incoming'],array_keys($events[0]));
+same([null,null],array_column($events,'incoming'));
+same(['created','message'],array_column(api('events.list','receiver',['cursor'=>0])->data,'incoming'));
 $cursor = $events[1]['id'];
 api('tickets.create','sender',array_replace($create,['receiver_id'=>$users['other']['agency'],'request_id'=>'second']));
 $reply = api('chat.send','receiver',$send)->data;
@@ -92,6 +94,10 @@ same(409,api('chat.send','sender',array_replace($send,['request_id'=>'late']))->
 same($first->data,api('chat.send','sender',$send)->data);
 $remaining = api('events.list','receiver',['cursor'=>$cursor])->data;
 same([$id,$id,$id],array_column($remaining,'ticket_id'));
+same([null,null,null],array_column($remaining,'incoming'));
+same(['message','status','status'],array_column(array_filter(
+    api('events.list','sender',['cursor'=>$cursor])->data,fn($event)=>$event['ticket_id']===$id
+),'incoming'));
 same(array_slice($remaining,1),api('events.list','receiver',['cursor'=>$remaining[0]['id']])->data);
 same([],api('events.list','receiver',['cursor'=>$remaining[2]['id']])->data);
 

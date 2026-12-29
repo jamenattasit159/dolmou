@@ -17,5 +17,5 @@ same(true, loginAssetsAvailable());
 same(403, privatePathStatus());
 same(200, homeStatus());
 foreach (['setup-admin.cmd','.git/config','tests/bootstrap.php','package.json'] as $path) same(403, webStatus($path));
-foreach (['public/app.js','public/dist.css','public/assets/seal.png','public/assets/river.png'] as $path) same(200, webStatus($path));
+foreach (['public/app.js','public/push.js','public/dist.css','public/assets/seal.png','public/assets/river.png','sw.js','manifest.webmanifest'] as $path) same(200, webStatus($path));
 echo "PASS ui\n";

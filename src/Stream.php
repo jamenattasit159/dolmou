@@ -6,9 +6,10 @@ require_once __DIR__.'/Tickets.php';
 function changes(array $actor,int $cursor): array
 {
     ticketInput($cursor>=0);
-    $stmt = db()->prepare('SELECT e.id,e.ticket_id FROM events e JOIN tickets t ON e.ticket_id=t.id
+    $stmt = db()->prepare('SELECT e.id,e.ticket_id,IF(u.agency_id<>?,e.kind,NULL) AS incoming
+        FROM events e JOIN tickets t ON e.ticket_id=t.id JOIN users u ON u.id=e.user_id
         WHERE '.ticketScope($actor).' AND e.id>? ORDER BY e.id LIMIT 100');
-    $stmt->execute([$actor['agency'],$cursor]);
+    $stmt->execute([$actor['agency'],$actor['agency'],$cursor]);
     return $stmt->fetchAll();
 }
 

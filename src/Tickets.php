@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__.'/Auth.php';
 require_once __DIR__.'/Events.php';
+require_once __DIR__.'/Push.php';
 
 function ticketInput(bool $valid): void
 {
@@ -203,7 +204,8 @@ function ticketAction(string $route,array $actor,array $input): array
         $stmt->execute([LAND_OFFICE_CODE]);
         return $stmt->fetchAll();
     }
-    $id = transaction(function() use ($actor,$input,$create) {
+    $eventId = null;
+    $id = transaction(function() use ($actor,$input,$create,&$eventId) {
         $action = $create ? 'create' : ($input['action'] ?? null);
         if (!$create) {
             ticketInput(is_int($input['id'] ?? null) && in_array($action,['accept','block','resolve','close'],true));
@@ -218,8 +220,11 @@ function ticketAction(string $route,array $actor,array $input): array
         db()->prepare('INSERT INTO status_history (ticket_id,user_id,status,received) VALUES (?,?,?,?)')
             ->execute([$id,$actor['id'],$status,(int)($status==='closed')]);
         saveCommand($actor,$request,$action,$id,$id);
-        emitEvent(db(),$id,$create ? 'created' : 'status',$actor['id']);
+        $eventId = emitEvent(db(),$id,$create ? 'created' : 'status',$actor['id']);
         return $id;
     });
+    if ($eventId !== null) {
+        sendPushForEvent($eventId,$id,$create ? 'created' : 'status',$actor['id']);
+    }
     return ticketDetail($actor,$id);
 }

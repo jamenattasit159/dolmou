@@ -38,7 +38,8 @@ function session(data){
  if(state.user)dashboard()
 }
 init()
-import {openChat,watch} from './chat.js'
+import {pushControl} from './push.js'
+import {openChat,watch} from './chat.js?v=2'
 import {adminPage} from './admin.js'
 
 function passwordForm(){
@@ -80,6 +81,7 @@ function dashboard(){
  const seal=Object.assign(el('img'),{src:'public/assets/seal.png',alt:'กรมที่ดิน'})
  const sidebar=el('aside','',el('div','brand',seal,div('DOL MOU',small('ระบบแจ้งข้อมูลล่วงหน้า'))),nav,
   el('div','account',small(user.agency_name||'ผู้ดูแลระบบ'),el('strong','',user.display_name),
+   admin?'':pushControl(),
    btn('เปลี่ยนรหัสผ่าน',()=>modal('เปลี่ยนรหัสผ่าน',passwordForm()),'navitem','lock'),logout))
  const toggle=btn('เมนู',openMenu,'navitem','menu')
  const top=el('header','bread',toggle,el('span','','หน้าหลัก'),icon('chevron'),crumb)

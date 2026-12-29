@@ -7,11 +7,13 @@ if (PHP_SAPI !== 'cli') {
 }
 require_once __DIR__.'/../src/Database.php';
 require_once __DIR__.'/../src/Mailer.php';
+require_once __DIR__.'/../src/Tickets.php';
 
 try {
     if (getenv('MOU_ENV') !== 'production') {
         throw new RuntimeException('Production only');
     }
+    anonymizeExpiredApplicants(db());
     $send = hostingerSender();
     echo 'Sent: '.deliverBatch(db(),$send).PHP_EOL;
 } catch (Throwable) {

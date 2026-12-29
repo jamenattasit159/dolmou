@@ -57,8 +57,17 @@ function ticket(array $actor,int $id,bool $lock=false): array
     return $row;
 }
 
+function anonymizeExpiredApplicants(PDO $db): int
+{
+    return (int)$db->exec("UPDATE tickets SET applicant='xxxx'
+        WHERE status='closed' AND closed_at IS NOT NULL
+          AND closed_at <= UTC_TIMESTAMP() - INTERVAL 7 DAY
+          AND applicant <> 'xxxx'");
+}
+
 function ticketDetail(array $actor,int $id): array
 {
+    anonymizeExpiredApplicants(db());
     return transaction(function() use ($actor,$id) {
         $row = ticket($actor,$id);
         $history = db()->prepare('SELECT h.status,h.received,h.created_at,h.user_id,u.display_name,a.name agency_name
@@ -75,6 +84,7 @@ function ticketDetail(array $actor,int $id): array
 
 function ticketList(array $actor,array $input): array
 {
+    anonymizeExpiredApplicants(db());
     $sql = TICKET_SELECT.ticketScope($actor);
     $params = [$actor['id'],$actor['id'],$actor['agency']];
     foreach (['from'=>'>=','to'=>'<='] as $key=>$operator) {

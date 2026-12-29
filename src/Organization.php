@@ -10,6 +10,18 @@ function installOrganization(PDO $db): void
         $db->exec("ALTER TABLE users ADD account_type ENUM('admin','staff') NULL,
             MODIFY role ENUM('admin','sender','receiver') NULL DEFAULT NULL");
     }
+    if (!$has('users','email')) {
+        $db->exec("ALTER TABLE users ADD email VARCHAR(254) NULL AFTER display_name,
+            ADD email_verified BOOLEAN NOT NULL DEFAULT FALSE AFTER email");
+    }
+    if (!$has('invitations','agency_type')) {
+        $db->exec("ALTER TABLE invitations MODIFY agency_id INT UNSIGNED NULL,
+            ADD agency_type ENUM('land','municipality','sao') NULL AFTER agency_id");
+        $db->exec("UPDATE invitations i JOIN agencies a ON a.id=i.agency_id
+            SET i.agency_type=IF(a.type IN ('land','municipality','sao'),a.type,'municipality')
+            WHERE i.agency_type IS NULL");
+        $db->exec("ALTER TABLE invitations MODIFY agency_type ENUM('land','municipality','sao') NOT NULL");
+    }
     if (!$has('agencies','merged_into')) {
         $db->exec("ALTER TABLE agencies ADD merged_into INT UNSIGNED NULL,
             ADD FOREIGN KEY(merged_into) REFERENCES agencies(id)");
@@ -33,7 +45,7 @@ function installOrganization(PDO $db): void
         }
     }
     $db->exec("CREATE OR REPLACE VIEW account_access AS
-        SELECT u.id,u.username,u.display_name,u.active,u.must_change,u.session_version,u.account_type,
+        SELECT u.id,u.username,u.display_name,u.email,u.email_verified,u.active,u.must_change,u.session_version,u.account_type,
         m.id membership_id,m.agency_id,IF(u.account_type='admin','admin',a.agency_role) role
         FROM users u LEFT JOIN memberships m ON m.current_user_id=u.id
         LEFT JOIN agencies a ON a.id=m.agency_id");

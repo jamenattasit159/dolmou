@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(100) NOT NULL UNIQUE,
   display_name VARCHAR(150) NOT NULL,
+  email VARCHAR(254) NULL,
+  email_verified BOOLEAN NOT NULL DEFAULT FALSE,
   account_type ENUM('admin','staff') NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   must_change BOOLEAN NOT NULL DEFAULT TRUE,

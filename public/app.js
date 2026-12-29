@@ -41,7 +41,7 @@ function session(data){
 init()
 import {pushControl} from './push.js?v=3'
 import {openChat,watch} from './chat.js?v=3'
-import {adminPage} from './admin.js?v=4'
+import {adminPage} from './admin.js?v=5'
 
 function openRegister(){
  const list=el('datalist')
@@ -49,29 +49,36 @@ function openRegister(){
  const preview=el('small','')
  preview.setAttribute('aria-live','polite')
  const form=el('form','stack password-form',
-  select('agency_type','ประเภทหน่วยงาน',[['','เลือกประเภทหน่วยงาน'],['municipality','เทศบาล'],['sao','องค์การบริหารส่วนตำบล']]),
-  field('agency_name','ชื่อพื้นที่','text',{maxLength:150,autocomplete:'off',placeholder:'เลือกประเภทหน่วยงานก่อน',disabled:true}),
+  select('agency_type','ประเภทหน่วยงาน',[['','เลือกประเภทหน่วยงาน'],['municipality','เทศบาล'],['sao','องค์การบริหารส่วนตำบล'],['land','สำนักงานที่ดิน']]),
+  field('agency_name','ชื่อหน่วยงาน / พื้นที่','text',{maxLength:150,autocomplete:'off',placeholder:'เลือกประเภทหน่วยงานก่อน',disabled:true}),
   preview,
-  field('invite_code','รหัสเชิญ','text',{maxLength:64,autocomplete:'off',placeholder:'รหัสที่ได้รับจากผู้ดูแลหน่วยงาน'}),
+  field('invite_code','รหัสเชิญ','text',{maxLength:64,autocomplete:'off',placeholder:'รหัสที่ได้รับจากผู้ดูแลระบบ'}),
   field('display_name','ชื่อ-นามสกุล เจ้าหน้าที่','text',{maxLength:150,placeholder:'ชื่อผู้รับผิดชอบ'}),
+  field('email','อีเมล (เมลกลางของสำนักงานหรือเมลส่วนตัวสำหรับงาน)','email',{maxLength:254,autocomplete:'email',placeholder:'เช่น office@domain.go.th'}),
   field('username','ชื่อผู้ใช้','text',{maxLength:100,autocomplete:'username',placeholder:'ตัวอักษรภาษาอังกฤษ ตัวเลข . _ หรือ -'}),
   field('password','รหัสผ่าน','password',{autocomplete:'new-password',placeholder:'อย่างน้อย 12 ตัวอักษร'}),
   field('confirm','ยืนยันรหัสผ่าน','password',{autocomplete:'new-password',placeholder:'กรอกรหัสผ่านอีกครั้ง'}),
-  btn('ตรวจสอบข้อมูล',null,'btn primary'))
+  btn('ส่งรหัส OTP ไปยังอีเมล',null,'btn primary'))
  form.noValidate=true
- const {agency_type,invite_code,agency_name,display_name,username,password,confirm}=form.elements
- const fields=[agency_type,agency_name,invite_code,display_name,username,password,confirm]
+ const {agency_type,invite_code,agency_name,display_name,email,username,password,confirm}=form.elements
+ const fields=[agency_type,agency_name,invite_code,display_name,email,username,password,confirm]
  form.append(list)
  agency_name.setAttribute('list',list.id)
  let offices=[]
- const short=(type,name)=>name.trim().replace(/\s+/gu,'').replace(type==='municipality'?/^เทศบาล(?:ตำบล|เมือง|นคร)?/:/^(องค์การบริหารส่วนตำบล|อบต\.?)/,'')
+ const short=(type,name)=>{
+   const compact=name.trim().replace(/\s+/gu,'')
+   const stripped=compact.replace(type==='municipality'?/^เทศบาล(?:ตำบล|เมือง|นคร)?/:type==='sao'?/^(องค์การบริหารส่วนตำบล|อบต\.?)/:/^สำนักงานที่ดิน(?:จังหวัด|สาขา)?/,'')
+   return stripped||compact
+ }
  function refreshOffice(){
    const type=agency_type.value
-   const area=short(type,agency_name.value)
+   const raw=agency_name.value.trim()
+   const area=short(type,raw)
    const match=offices.find(a=>a.type===type&&short(type,a.name)===area)
    preview.hidden=!type||!area
-   preview.textContent=match?match.name+' · อำเภอ'+match.district:'ตรวจสอบชื่อพื้นที่ให้ตรงกับคำเชิญ'
-   return match?.name||((type==='municipality'?'เทศบาล':'องค์การบริหารส่วนตำบล')+area)
+   preview.textContent=match?match.name+(match.district?' · อำเภอ'+match.district:''):'จะใช้ชื่อหน่วยงานตามที่กรอก'
+   const prefix=type==='municipality'?'เทศบาล':type==='sao'?'องค์การบริหารส่วนตำบล':'สำนักงานที่ดิน'
+   return match?.name||(raw.startsWith(prefix)?raw:prefix+area)
  }
  function options(){
    const type=agency_type.value
@@ -83,25 +90,30 @@ function openRegister(){
    agency_name.value=''
    touched.delete(agency_name)
    agency_name.removeAttribute('aria-invalid')
-   agency_name.nextElementSibling.textContent=''
-   agency_name.placeholder=agency_type.value==='municipality'?'เช่น สามโก้':agency_type.value?'เช่น อบทม':'เลือกประเภทหน่วยงานก่อน'
-   agency_name.parentElement.firstChild.textContent=agency_type.value==='municipality'?'ชื่อเทศบาล (กรอกเฉพาะชื่อพื้นที่)':agency_type.value?'ชื่อองค์การบริหารส่วนตำบล (กรอกเฉพาะชื่อพื้นที่)':'ชื่อพื้นที่'
+   if(notes.get(agency_name))notes.get(agency_name).textContent=''
+   agency_name.placeholder=agency_type.value==='municipality'?'เช่น สามโก้ หรือ เทศบาลตำบลสามโก้':agency_type.value==='sao'?'เช่น อบทม หรือ อบต.อบทม':agency_type.value==='land'?'เช่น จังหวัดอ่างทอง หรือ สาขาวิเศษชัยชาญ':'เลือกประเภทหน่วยงานก่อน'
+   agency_name.parentElement.firstChild.textContent=agency_type.value==='municipality'?'ชื่อเทศบาล':agency_type.value==='sao'?'ชื่อองค์การบริหารส่วนตำบล':agency_type.value==='land'?'ชื่อสำนักงานที่ดิน':'ชื่อหน่วยงาน / พื้นที่'
    options()
    validate()
  }
  agency_name.addEventListener('input',refreshOffice)
  refreshOffice()
- api('registration.offices').then(rows=>{offices=rows;options()}).catch(()=>{preview.textContent='โหลดทะเบียนไม่ได้ กรุณาพิมพ์ชื่อพื้นที่ตามคำเชิญ'})
+ api('registration.offices').then(rows=>{offices=rows;options()}).catch(()=>{preview.textContent='กรุณาพิมพ์ชื่อหน่วยงานของท่าน'})
 
  const touched=new Set()
  const encoder=new TextEncoder()
- const hints={username:'ใช้ตัวอักษรภาษาอังกฤษ ตัวเลข . _ หรือ -',password:'อย่างน้อย 12 ตัวอักษร และไม่เกิน 72 ไบต์'}
+ const hints={email:'ระบบจะส่งรหัส OTP 6 หลักไปยังอีเมลนี้เพื่อยืนยัน',username:'ใช้ตัวอักษรภาษาอังกฤษ ตัวเลข . _ หรือ -',password:'อย่างน้อย 12 ตัวอักษร และไม่เกิน 72 ไบต์'}
  function problem(input){
    const val=input.value.trim()
    if(input===invite_code)return val?'':'กรุณากรอกรหัสเชิญ (Invite Code)'
    if(input===agency_type)return val?'':'กรุณาเลือกประเภทหน่วยงาน'
-   if(input===agency_name)return !agency_type.value||short(agency_type.value,val)?'':'กรุณากรอกชื่อพื้นที่'
+   if(input===agency_name)return !agency_type.value||short(agency_type.value,val)?'':'กรุณากรอกชื่อหน่วยงาน'
    if(input===display_name)return val?'':'กรุณากรอกชื่อ-นามสกุล เจ้าหน้าที่'
+   if(input===email){
+     if(!val)return 'กรุณากรอกอีเมล'
+     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val))return 'กรุณากรอกอีเมลที่ถูกต้อง'
+     return ''
+   }
    if(input===username){
      if(!input.value)return 'กรุณากรอกชื่อผู้ใช้'
      if(!/^[a-zA-Z0-9._-]+$/.test(input.value))return 'ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข . _ หรือ -'
@@ -140,7 +152,7 @@ function openRegister(){
    input.onblur=()=>{touched.add(input);validate()}
  }
  const dialog=modal('สมัครใช้งานสำหรับหน่วยงาน',form)
- submit(form,data=>{
+ submit(form,async data=>{
    fields.forEach(input=>touched.add(input))
    validate()
    const invalid=fields.find(input=>input.getAttribute('aria-invalid')==='true')
@@ -150,24 +162,42 @@ function openRegister(){
      agency_type:data.agency_type,
      agency_name:data.agency_name.trim(),
      display_name:data.display_name.trim(),
+     email:data.email.trim().toLowerCase(),
      username:data.username,
      password:data.password
    }
+   const otpReq={
+     invite_code:payload.invite_code,
+     agency_type:payload.agency_type,
+     agency_name:payload.agency_name,
+     display_name:payload.display_name,
+     email:payload.email,
+     username:payload.username
+   }
+   await api('register.otp',otpReq)
+   notify('ส่งรหัส OTP ไปยัง '+payload.email+' แล้ว')
    const row=(label,value)=>el('div','review-row',small(label),el('strong','',value))
    const summary=el('div','review-box',
      row('หน่วยงาน',refreshOffice()),
-     row('บทบาท','ผู้รับ'),
+     row('บทบาท',payload.agency_type==='land'?'ผู้ส่ง':'ผู้รับ'),
      row('ชื่อ-นามสกุล เจ้าหน้าที่',payload.display_name),
-     row('ชื่อผู้ใช้',payload.username),
-     row('รหัสผ่าน','•••••••••••• (ตั้งค่าแล้ว)'))
+     row('อีเมล',payload.email),
+     row('ชื่อผู้ใช้',payload.username))
+   const otpField=field('otp','รหัส OTP 6 หลักที่ได้รับทางอีเมล','text',{maxLength:6,inputMode:'numeric',autocomplete:'one-time-code',placeholder:'กรอกตัวเลข 6 หลัก'})
+   const resend=btn('ส่งรหัส OTP อีกครั้ง',async()=>{
+     await api('register.otp',otpReq)
+     notify('ส่งรหัส OTP ใหม่ไปยัง '+payload.email+' แล้ว')
+   })
    const confirmForm=el('form','stack',
-     small('กรุณาตรวจสอบความถูกต้องของข้อมูลก่อนยืนยันการสร้างบัญชี'),
+     small('กรุณากรอกรหัส OTP 6 หลักที่ส่งไปยัง '+payload.email+' (อายุ 10 นาที)'),
      summary,
-     btn('ยืนยันการสร้าง',null,'btn primary'),
+     otpField,
+     btn('ยืนยันการสร้างบัญชี',null,'btn primary'),
+     resend,
      btn('กลับไปแก้ไข',()=>check.close()))
-   const check=modal('ตรวจสอบข้อมูลก่อนยืนยันการสร้าง',confirmForm)
-   submit(confirmForm,async()=>{
-     const res=await api('register',payload)
+   const check=modal('ยืนยัน OTP เพื่อสร้างบัญชี',confirmForm)
+   submit(confirmForm,async({otp})=>{
+     const res=await api('register',{...payload,otp:otp.trim()})
      check.close()
      dialog.close()
      session(res)
@@ -244,6 +274,49 @@ function passwordForm(){
  })
 }
 
+function profileModal(){
+ const user=state.user
+ const nameForm=el('form','stack',
+   field('display_name','ชื่อ-นามสกุล','text',{maxLength:150,value:user.display_name||''}),
+   btn('บันทึกชื่อ-นามสกุล',null,'btn primary'))
+ submit(nameForm,async({display_name})=>{
+   const res=await api('profile.update',{display_name})
+   dialog.close()
+   session(res)
+   notify('บันทึกข้อมูลส่วนตัวแล้ว')
+ })
+
+ const currentEmail=el('div','review-box',
+   el('div','review-row',small('อีเมลปัจจุบัน'),el('strong','',user.email?(user.email+(user.email_verified?' (ยืนยันแล้ว)':'')):'ยังไม่ได้ตั้งค่าอีเมล')))
+ let pendingEmail=''
+ const otpBox=el('div','stack')
+ otpBox.hidden=true
+ const otpInput=field('otp','รหัส OTP 6 หลักที่ส่งไปยังอีเมลใหม่','text',{maxLength:6,inputMode:'numeric',autocomplete:'one-time-code',placeholder:'กรอกตัวเลข 6 หลัก'})
+ const verifyForm=el('form','stack',otpInput,btn('ยืนยันเปลี่ยนอีเมล',null,'btn primary'))
+ submit(verifyForm,async({otp})=>{
+   const res=await api('profile.emailVerify',{email:pendingEmail,otp:otp.trim()})
+   dialog.close()
+   session(res)
+   notify('เปลี่ยนอีเมลเรียบร้อยแล้ว')
+ })
+ otpBox.append(verifyForm)
+
+ const emailForm=el('form','stack',
+   field('email','อีเมลใหม่ (เมลกลางของสำนักงานหรือเมลส่วนตัวสำหรับงาน)','email',{maxLength:254,autocomplete:'email',placeholder:'เช่น office@domain.go.th'}),
+   btn('ส่งรหัส OTP ไปยังอีเมลใหม่',null,'btn'))
+ submit(emailForm,async({email})=>{
+   const clean=email.trim().toLowerCase()
+   await api('profile.emailOtp',{email:clean})
+   pendingEmail=clean
+   otpBox.hidden=false
+   verifyForm.otp.value=''
+   verifyForm.otp.focus()
+   notify('ส่งรหัส OTP ไปยัง '+clean+' แล้ว')
+ })
+
+ const dialog=modal('ข้อมูลส่วนตัว',el('div','stack',nameForm,el('hr','divider'),currentEmail,emailForm,otpBox))
+}
+
 function dashboard(){
  const user=state.user,admin=user.role==='admin',sender=user.role==='sender'
  const logout=btn('ออกจากระบบ',async()=>{
@@ -270,6 +343,7 @@ function dashboard(){
  const sidebar=el('aside','',el('div','brand',seal,div('DOL MOU',small('ระบบแจ้งข้อมูลล่วงหน้า'))),nav,
   el('div','account',small(user.agency_name||'ผู้ดูแลระบบ'),el('strong','',user.display_name),
    admin?'':pushControl(),
+   btn('ข้อมูลส่วนตัว',()=>profileModal(),'navitem','user'),
    btn('เปลี่ยนรหัสผ่าน',()=>modal('เปลี่ยนรหัสผ่าน',passwordForm()),'navitem','lock'),logout))
  const toggle=btn('เมนู',openMenu,'navitem','menu')
  const top=el('header','bread',toggle,el('span','','หน้าหลัก'),icon('chevron'),crumb)

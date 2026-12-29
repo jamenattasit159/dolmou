@@ -147,6 +147,7 @@ dialog>header{margin-bottom:14px}
 .review-row{display:grid;gap:2px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .review-row:last-child{padding-bottom:0;border-bottom:none}
 .review-row strong{font-size:16px;font-weight:600;color:var(--ink)}
+.divider{border:none;border-top:1px solid var(--line);margin:4px 0}
 .stack code{padding:12px;background:var(--paper)}
 .btn.warning{background:#fff1eb;color:#9c3215;border-color:#edc6bc}
 .drawer{margin:0 0 0 auto;border-radius:16px 0 0 16px;width:min(580px,100vw);height:100dvh;max-height:none;max-width:none;padding:0}

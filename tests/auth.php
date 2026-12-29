@@ -94,41 +94,68 @@ foreach (range(1,20) as $i) {
 same(429,api('login',null,['username'=>'admin','password'=>'wrong'])->status);
 db()->exec('DELETE FROM login_attempts');
 
-$reg = ['agency_type'=>'municipality','agency_name'=>'สามโก้','display_name'=>'สมชาย ทดสอบ','username'=>'selfreg','password'=>'SelfReg-Pass-123!'];
-same(403,api('admin.issueInvite','receiver',['registry_code'=>'05150701'])->status);
-same(422,api('admin.issueInvite','admin',['registry_code'=>'DOL15'])->status);
-$issued = api('admin.issueInvite','admin',['registry_code'=>'05150701'])->data;
-$office = (int)db()->query("SELECT id FROM agencies WHERE code='05150701'")->fetchColumn();
-$count = count(api('admin.agencies','admin')->data);
-same(409,api('admin.issueInvite','admin',['registry_code'=>'05150701'])->status);
-same(403,api('register',null,['invite_code'=>'WRONG']+$reg)->status);
+$sentOtps = [];
+otpSender(function(string $to,string $subject,string $text) use (&$sentOtps): bool {
+    preg_match('/(\d{6})/',$subject,$m);
+    $sentOtps[$to] = $m[1] ?? '';
+    return true;
+});
+
+$reg = ['agency_type'=>'municipality','agency_name'=>'สามโก้','display_name'=>'สมชาย ทดสอบ','email'=>'somchai@example.test','username'=>'selfreg','password'=>'SelfReg-Pass-123!'];
+same(403,api('admin.issueInvite','receiver',['agency_type'=>'municipality'])->status);
+same(422,api('admin.issueInvite','admin',['agency_type'=>'other'])->status);
+$issued = api('admin.issueInvite','admin',['agency_type'=>'municipality'])->data;
+same('municipality',$issued['agency_type']);
+same(403,api('register.otp',null,['invite_code'=>'WRONG','agency_type'=>'municipality','agency_name'=>'สามโก้','display_name'=>'สมชาย ทดสอบ','email'=>'somchai@example.test','username'=>'selfreg'])->status);
 $reg['invite_code']=$issued['code'];
-foreach ([['agency_type'=>'land'],['role'=>'admin'],['agency_name'=>' '],['username'=>'bad user'],['password'=>'short']] as $invalid) {
+$otpReq = ['invite_code'=>$reg['invite_code'],'agency_type'=>$reg['agency_type'],'agency_name'=>$reg['agency_name'],'display_name'=>$reg['display_name'],'email'=>$reg['email'],'username'=>$reg['username']];
+same(403,api('register.otp',null,['agency_type'=>'sao']+$otpReq)->status);
+same(409,api('register.otp',null,['username'=>'sender']+$otpReq)->status);
+same(200,api('register.otp',null,$otpReq)->status);
+same(429,api('register.otp',null,$otpReq)->status);
+$reg['otp'] = $sentOtps['somchai@example.test'];
+foreach ([['agency_type'=>'other'],['role'=>'admin'],['agency_name'=>' '],['username'=>'bad user'],['password'=>'short'],['otp'=>'000000']] as $invalid) {
     same(422,api('register',null,$invalid+$reg)->status);
 }
 same(403,api('register',null,['agency_type'=>'sao']+$reg)->status);
-same(403,api('register',null,['agency_name'=>'ไชโย']+$reg)->status);
-same(409,api('register',null,['username'=>'sender']+$reg)->status);
 $before = session_id();
 $result = api('register',null,$reg);
 same(200,$result->status);
 same(false,session_id()===$before);
 same('receiver',$result->data['user']['role']);
 same('เทศบาลตำบลสามโก้',$result->data['user']['agency_name']);
+same('somchai@example.test',$result->data['user']['email']);
+same(true,$result->data['user']['email_verified']);
 $_SERVER['HTTP_X_CSRF_TOKEN']=$result->data['csrf'];
-same(403,api('register',null,$reg)->status);
-$second = api('admin.issueInvite','admin',['agency'=>$office])->data;
-same(200,api('register',null,['username'=>'next','invite_code'=>$second['code']]+$reg)->status);
+same(422,api('register',null,$reg)->status);
+
+$count = count(api('admin.agencies','admin')->data);
+$second = api('admin.issueInvite','admin',['agency_type'=>'municipality'])->data;
+$otpReq2 = ['invite_code'=>$second['code'],'username'=>'next','email'=>'next@example.test']+$otpReq;
+same(200,api('register.otp',null,$otpReq2)->status);
+same(200,api('register',null,['username'=>'next','email'=>'next@example.test','invite_code'=>$second['code'],'otp'=>$sentOtps['next@example.test']]+$reg)->status);
 same($count,count(api('admin.agencies','admin')->data));
-$third = api('admin.issueInvite','admin',['registry_code'=>'06150703'])->data;
-$sao = ['username'=>'sao1','agency_name'=>'อบทม','agency_type'=>'sao','invite_code'=>$third['code']]+$reg;
+
+$third = api('admin.issueInvite','admin',['agency_type'=>'sao'])->data;
+$otpReq3 = ['invite_code'=>$third['code'],'agency_type'=>'sao','agency_name'=>'อบทม','display_name'=>'สมชาย ทดสอบ','email'=>'sao1@example.test','username'=>'sao1'];
+same(200,api('register.otp',null,$otpReq3)->status);
+$sao = ['username'=>'sao1','email'=>'sao1@example.test','agency_name'=>'อบทม','agency_type'=>'sao','invite_code'=>$third['code'],'otp'=>$sentOtps['sao1@example.test']]+$reg;
 same('องค์การบริหารส่วนตำบลอบทม',api('register',null,$sao)->data['user']['agency_name']);
-$revoke = api('admin.issueInvite','admin',['agency'=>$office])->data;
+
+$landInvite = api('admin.issueInvite','admin',['agency_type'=>'land'])->data;
+$otpReqLand = ['invite_code'=>$landInvite['code'],'agency_type'=>'land','agency_name'=>'จังหวัดอ่างทอง','display_name'=>'เจ้าหน้าที่ที่ดิน','email'=>'land@example.test','username'=>'landstaff'];
+same(200,api('register.otp',null,$otpReqLand)->status);
+$landReg = api('register',null,$otpReqLand+['password'=>'SelfReg-Pass-123!','otp'=>$sentOtps['land@example.test']]);
+same(200,$landReg->status);
+same('sender',$landReg->data['user']['role']);
+
+$revoke = api('admin.issueInvite','admin',['agency_type'=>'municipality'])->data;
 same(200,api('admin.revokeInvite','admin',['id'=>$revoke['id']])->status);
-same(403,api('register',null,['invite_code'=>$revoke['code']]+$reg)->status);
-$expired = api('admin.issueInvite','admin',['agency'=>$office])->data;
+same(403,api('register.otp',null,['invite_code'=>$revoke['code'],'username'=>'revoked1','email'=>'revoked@example.test']+$otpReq)->status);
+
+$expired = api('admin.issueInvite','admin',['agency_type'=>'municipality'])->data;
 db()->exec("UPDATE invitations SET expires_at=UTC_TIMESTAMP() WHERE used_at IS NULL");
-same(403,api('register',null,['invite_code'=>$expired['code']]+$reg)->status);
+same(403,api('register.otp',null,['invite_code'=>$expired['code'],'username'=>'exp1','email'=>'exp@example.test']+$otpReq)->status);
 same(false,array_key_exists('token_hash',api('admin.invitations','admin')->data[0]));
 same(true,in_array('register',array_column(api('admin.audit','admin')->data,'action'),true));
 same(200,api('admin.unlock','admin',['id'=>$users['receiver']['id']])->status);

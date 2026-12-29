@@ -20,6 +20,9 @@ function dispatch(string $action,array $payload = []): mixed
     if ($action === 'registration.offices') {
         return registrationOffices();
     }
+    if ($action === 'register.otp') {
+        return requestRegisterOtp($payload);
+    }
     if ($action === 'register') {
         return register($payload);
     }
@@ -34,6 +37,15 @@ function dispatch(string $action,array $payload = []): mixed
         return sessionData();
     }
     $actor = actor($touch);
+    if ($action === 'profile.update') {
+        return updateProfile($actor,$payload);
+    }
+    if ($action === 'profile.emailOtp') {
+        return requestProfileEmailOtp($actor,$payload);
+    }
+    if ($action === 'profile.emailVerify') {
+        return verifyProfileEmailOtp($actor,$payload);
+    }
     if ($action==='events.list') {
         ticketInput(count($payload)===1 && is_int($payload['cursor'] ?? null));
         return changes($actor,$payload['cursor']);
@@ -100,7 +112,8 @@ if (PHP_SAPI !== 'cli') {
         $action = is_string($_GET['action'] ?? null) ? $_GET['action'] : '';
         echo json_encode(['data'=>dispatch($action,readPayload($action))],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
     } catch (Throwable $e) {
-        $known = $e instanceof RuntimeException && !$e instanceof PDOException && $e->getCode()>=400 && $e->getCode()<500;
+        $known = $e instanceof RuntimeException && !$e instanceof PDOException
+            && (($e->getCode()>=400 && $e->getCode()<500) || $e->getCode()===503);
         http_response_code($known ? $e->getCode() : 500);
         echo json_encode(['error'=>$known ? $e->getMessage() : 'ระบบขัดข้อง กรุณาลองใหม่'],JSON_UNESCAPED_UNICODE);
     }

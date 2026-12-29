@@ -147,14 +147,14 @@ function adminAction(string $action,array $actor,array $input): array
         throw new RuntimeException('ไม่มีสิทธิ์จัดการระบบ',403);
     }
     $queries = [
-        'admin.users'=>"SELECT id,username,display_name,agency_id agency,role,active,must_change,
+        'admin.users'=>"SELECT id,username,display_name,email,email_verified,agency_id agency,role,active,must_change,
             (SELECT COUNT(*) FROM login_attempts l WHERE l.username=SHA2(LOWER(u.username),256)
              AND l.created_at>UTC_TIMESTAMP()-INTERVAL 15 MINUTE)>=5 AS locked FROM account_access u ORDER BY username",
         'admin.agencies'=>"SELECT a.*,(SELECT COUNT(*) FROM memberships m WHERE m.agency_id=a.id AND m.ended_at IS NULL) staff_count,
             (SELECT COUNT(*) FROM tickets WHERE (sender_id=a.id OR receiver_id=a.id) AND status<>'closed') open_count
             FROM agencies a WHERE a.merged_into IS NULL ORDER BY district,name",
-        'admin.invitations'=>"SELECT i.id,a.name,i.expires_at,i.used_at,i.revoked_at,i.expires_at<=UTC_TIMESTAMP() expired
-            FROM invitations i JOIN agencies a ON a.id=i.agency_id ORDER BY i.id DESC",
+        'admin.invitations'=>"SELECT i.id,i.agency_type,a.name,i.expires_at,i.used_at,i.revoked_at,i.expires_at<=UTC_TIMESTAMP() expired
+            FROM invitations i LEFT JOIN agencies a ON a.id=i.agency_id ORDER BY i.id DESC",
         'admin.audit'=>'SELECT * FROM audit_log ORDER BY id DESC LIMIT 500',
         'admin.mail'=>"SELECT q.id,q.agency_id,a.name agency_name,q.state,q.attempts,q.created_at,q.available_at
             FROM mail_queue q JOIN agencies a ON a.id=q.agency_id

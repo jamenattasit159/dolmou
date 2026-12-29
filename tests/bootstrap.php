@@ -27,7 +27,7 @@ function resetTestDatabase(): void
     $db = db();
     same('dol_mou_test', $db->query('SELECT DATABASE()')->fetchColumn());
     foreach (['push_subscriptions','mail_queue','events','ratings','status_history','ticket_reads','messages','commands',
-              'tickets','invitations','memberships','agency_aliases','audit_log','login_attempts','users','agencies','settings'] as $table) {
+              'tickets','email_otps','invitations','memberships','agency_aliases','audit_log','login_attempts','users','agencies','settings'] as $table) {
         $db->exec("DELETE FROM dol_mou_test.$table");
     }
 }

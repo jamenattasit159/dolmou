@@ -49,7 +49,7 @@ function eligibleAccount(array $user): bool
 
 function currentUser(bool $touch=true): array
 {
-    $stmt = db()->prepare('SELECT u.id,u.agency_id agency,u.role,u.display_name,u.must_change,a.name agency_name,a.code,a.type,a.agency_role
+    $stmt = db()->prepare('SELECT u.id,u.agency_id agency,u.role,u.display_name,u.email,u.email_verified,u.must_change,a.name agency_name,a.code,a.type,a.agency_role
         FROM account_access u LEFT JOIN agencies a ON a.id=u.agency_id
         WHERE u.id=? AND u.session_version=? AND u.active=1 AND (u.agency_id IS NULL OR a.active=1)');
     $stmt->execute([$_SESSION['user_id'] ?? null,$_SESSION['session_version'] ?? null]);
@@ -63,6 +63,7 @@ function currentUser(bool $touch=true): array
     }
     unset($user['code'],$user['type'],$user['agency_role']);
     $user['must_change'] = (bool)$user['must_change'];
+    $user['email_verified'] = (bool)$user['email_verified'];
     return $user;
 }
 
@@ -169,4 +170,5 @@ function changePassword(array $input): array
     return sessionData();
 }
 
+require_once __DIR__.'/Profile.php';
 require_once __DIR__.'/Registration.php';

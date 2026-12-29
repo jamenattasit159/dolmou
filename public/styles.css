@@ -149,6 +149,11 @@ dialog>header{margin-bottom:14px}
 .review-row strong{font-size:16px;font-weight:600;color:var(--ink)}
 .divider{border:none;border-top:1px solid var(--line);margin:4px 0}
 .stack code{padding:12px;background:var(--paper)}
+.copy-row{display:flex;align-items:center;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 14px}
+.copy-row code{flex:1;min-width:0;padding:6px 0;background:transparent;font-size:15px;font-weight:600;letter-spacing:.04em;overflow-wrap:anywhere;user-select:all}
+.copy-btn{flex:none;white-space:nowrap}
+.copy-btn.copied{background:#dff7eb;color:#07664d;border-color:#9ddbc0}
+.guide-shot{display:block;width:100%;max-width:760px;margin-top:12px;border-radius:10px;border:1px solid var(--line);box-shadow:0 4px 16px #0c254d14}
 .btn.warning{background:#fff1eb;color:#9c3215;border-color:#edc6bc}
 .drawer{margin:0 0 0 auto;border-radius:16px 0 0 16px;width:min(580px,100vw);height:100dvh;max-height:none;max-width:none;padding:0}
 .drawer[open],.conversation{display:flex;flex-direction:column}

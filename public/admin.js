@@ -8,8 +8,27 @@ const audit={login:'เข้าสู่ระบบ',logout:'ออกจา�
 function check(name,label,checked){
  return el('label','check',Object.assign(el('input','checkbox'),{name,checked:!!checked,type:'checkbox'}),label)
 }
+function copyBox(value){
+ const button=btn('คัดลอก',async()=>{
+   try{await navigator.clipboard.writeText(value)}
+   catch{
+     const area=Object.assign(el('textarea'),{value,readOnly:true})
+     area.style.position='fixed'
+     area.style.opacity='0'
+     document.body.append(area)
+     area.select()
+     document.execCommand('copy')
+     area.remove()
+   }
+   button.textContent='Copied'
+   button.classList.add('copied')
+   notify('Copied')
+   setTimeout(()=>{button.textContent='คัดลอก';button.classList.remove('copied')},2000)
+ },'btn copy-btn')
+ return el('div','copy-row',el('code','',value),button)
+}
 function reveal(name,password){
- const dialog=modal('รหัสผ่านชั่วคราว',el('section','stack',div('บัญชี ',name),el('code','',password),
+ const dialog=modal('รหัสผ่านชั่วคราว',el('section','stack',div('บัญชี ',name),copyBox(password),
  small('รหัสผ่านจะแสดงเพียงครั้งนี้ ส่งให้เจ้าของบัญชีผ่านช่องทางที่ปลอดภัย'),btn('รับทราบ',()=>dialog.close(),'btn primary')))
 }
 export async function adminPage(key,heading,body){
@@ -130,7 +149,7 @@ export async function adminPage(key,heading,body){
    submit(form,async({agency_type})=>{
      const result=await api('admin.issueInvite',{agency_type})
      dialog.close()
-     const done=modal('รหัสเชิญ #'+result.id,el('div','stack',div(node.selectedOptions[0].text),el('code','',result.code),
+     const done=modal('รหัสเชิญ #'+result.id,el('div','stack',div(node.selectedOptions[0].text),copyBox(result.code),
        small('แสดงเพียงครั้งเดียว ใช้สมัครได้หนึ่งบัญชีภายใน 7 วัน ส่งให้เจ้าหน้าที่ของหน่วยงานประเภทนี้เท่านั้น'),
        btn('รับทราบ',()=>done.close(),'btn primary')))
      await load()

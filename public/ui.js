@@ -119,6 +119,12 @@ export function modal(title,body,cls=''){
  const dialog=el('dialog',cls,el('header','row',el('h2','',title),close),body)
  dialog.ariaLabel=title
  dialog.onclose=()=>dialog.remove()
+ if(cls.includes('drawer')){
+   dialog.addEventListener('click',e=>{
+     const r=dialog.getBoundingClientRect()
+     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()
+   })
+ }
  document.body.append(dialog)
  dialog.showModal()
  return dialog

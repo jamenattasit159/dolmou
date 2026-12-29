@@ -1,4 +1,4 @@
-import {$,api,state,notify,btn,el,div,field,select,submit,modal,small,date,statuses,pill,uuid} from './ui.js?v=2'
+import {$,api,state,notify,btn,el,div,field,select,submit,modal,small,date,statuses,pill,uuid} from './ui.js?v=3'
 
 let chat=null
 const drafts=new Map()
@@ -13,7 +13,7 @@ export function watch(){
        if(!changed.has(id)||changed.size>1)notify('มีการอัปเดตรายการ')
        changed.clear()
      }
-     await Promise.all([state.refresh(),chat?.load(true)])
+     await Promise.all([state.refresh(),state.syncBadge?.(),chat?.load(true)])
    }catch{
      if(!stopped)timer=setTimeout(refresh,5000)
    }

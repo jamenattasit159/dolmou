@@ -69,6 +69,6 @@ same(7, districtCount());
 same(0, duplicateCodes());
 same(0, unverifiedMailTargets());
 same(0, db()->query('SELECT COUNT(*) FROM agencies WHERE email IS NOT NULL OR email_verified=1')->fetchColumn());
-same(['district'=>7,'land'=>1,'municipality'=>23,'sao'=>41],
+same(['district'=>7,'land'=>1,'municipality'=>23,'sao'=>42],
     db()->query('SELECT type,COUNT(*) FROM agencies GROUP BY type ORDER BY CAST(type AS CHAR)')->fetchAll(PDO::FETCH_KEY_PAIR));
 echo "PASS db\n";

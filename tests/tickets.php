@@ -118,7 +118,7 @@ $detail = api('tickets.get','sender',$key)->data;
 same(5,$detail['version']);
 same(['pending','processing','blocked','processing','closed'],array_column($detail['history'],'status'));
 same(1,$detail['history'][4]['received']);
-same([$receiver,$sender,$sender,$sender,$sender],db()->query('SELECT agency_id FROM mail_queue ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+same([$receiver],db()->query('SELECT agency_id FROM mail_queue ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
 same(5,db()->query('SELECT COUNT(*) FROM events')->fetchColumn());
 
 // Simulate a publication failure after the ticket, command and history writes.

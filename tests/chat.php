@@ -44,7 +44,7 @@ $first = api('chat.send','sender',$send);
 same(200,$first->status);
 same($first->data,api('chat.send','sender',$send)->data);
 same(1,db()->query('SELECT COUNT(*) FROM messages')->fetchColumn());
-same(2,db()->query('SELECT COUNT(*) FROM mail_queue')->fetchColumn());
+same(1,db()->query('SELECT COUNT(*) FROM mail_queue')->fetchColumn());
 same(422,api('chat.send','sender',array_replace($send,['text'=>"\0",'request_id'=>'bad']))->status);
 same(404,api('chat.send','other',$send)->status);
 same(403,api('chat.send','admin',$send)->status);

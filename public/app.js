@@ -1,4 +1,4 @@
-import { $,icon,api,state,notify,btn,el,div,field,select,submit,modal,small,date,pages,statuses,pill,uuid } from './ui.js?v=2'
+import { $,icon,api,state,notify,btn,el,div,field,select,submit,modal,small,date,pages,statuses,pill,uuid } from './ui.js?v=3'
 const auth=$('#auth')
 for(const node of document.querySelectorAll('[data-icon]'))node.replaceWith(icon(node.dataset.icon))
 $('#eye').onclick=()=>{
@@ -39,9 +39,9 @@ function session(data){
  if(state.user)dashboard()
 }
 init()
-import {pushControl} from './push.js?v=3'
-import {openChat,watch} from './chat.js?v=3'
-import {adminPage} from './admin.js?v=6'
+import {pushControl} from './push.js?v=4'
+import {openChat,watch} from './chat.js?v=4'
+import {adminPage} from './admin.js?v=7'
 
 function openRegister(){
  const list=el('datalist')
@@ -372,9 +372,22 @@ function dashboard(){
      else await reports(body)
    }catch(e){body.replaceChildren(e.message,btn('ลองใหม่',()=>go(key)))}
  }
+ const badge=el('span','nav-badge')
+ badge.hidden=true
+ state.setBadge=n=>{
+   badge.hidden=!n
+   badge.textContent=n>99?'99+':String(n)
+ }
+ state.syncBadge=admin?()=>{}:async()=>{
+   try{
+     const rows=await api('tickets.list',{status:'pending'},true)
+     state.setBadge(rows.length)
+   }catch{}
+ }
  for(const [key,[label,symbol]] of Object.entries(menu)){
    const item=btn(label,()=>go(key),'navitem',symbol)
    item.dataset.key=key
+   if(key==='tickets')item.append(badge)
    nav.append(item)
  }
  go(Object.keys(menu)[0])
@@ -433,6 +446,8 @@ async function tickets(heading,body,sender){
   if(n!==seq||!body.isConnected)return
   const counts={total:rows.length,pending:0,blocked:0,closed:0,processing:0}
   for(const t of rows)counts[t.status]++
+  if(!Object.keys(params).length)state.setBadge?.(counts.pending)
+  else state.syncBadge?.()
   summary.replaceChildren(...metrics(counts))
   result.textContent='ผลการค้นหา '+rows.length+' รายการ'
   const focus=document.activeElement.dataset.ticket

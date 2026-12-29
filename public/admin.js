@@ -1,4 +1,4 @@
-import {api,state,notify,btn,el,div,field,select,submit,modal,small,date,pages} from './ui.js?v=2'
+import {api,state,notify,btn,el,div,field,select,submit,modal,small,date,pages} from './ui.js?v=3'
 
 const roles={sender:'ผู้ส่ง',receiver:'ผู้รับ',admin:'ผู้ดูแลระบบ'}
 const staffRoles=[['sender','ผู้ส่ง'],['receiver','ผู้รับ']]

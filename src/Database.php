@@ -14,9 +14,55 @@ function validAgencyType(string $code, mixed $type): bool
         : in_array($type,['district','municipality','sao'],true);
 }
 
+function loadMouEnv(?string $path = null): void
+{
+    if ($path === null) {
+        static $loaded = false;
+        if ($loaded || getenv('MOU_ENV') === 'test') {
+            return;
+        }
+        $loaded = true;
+        $path = __DIR__.'/../.env';
+    }
+    if (!is_file($path) || !is_readable($path)) {
+        return;
+    }
+    $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if ($lines === false) {
+        return;
+    }
+    foreach ($lines as $line) {
+        $trimmed = trim($line);
+        if ($trimmed === '' || str_starts_with($trimmed, '#') || !str_contains($trimmed, '=')) {
+            continue;
+        }
+        [$key, $value] = explode('=', $trimmed, 2);
+        $key = trim($key);
+        $value = trim($value);
+        if (!preg_match('/^MOU_[A-Z0-9_]+$/D', $key)) {
+            continue;
+        }
+        if (strlen($value) >= 2 && (($value[0] === '"' && str_ends_with($value, '"')) || ($value[0] === "'" && str_ends_with($value, "'")))) {
+            $value = substr($value, 1, -1);
+        }
+        if (getenv($key) === false) {
+            putenv("$key=$value");
+        }
+    }
+}
+
+loadMouEnv();
+
 function databaseName(): string
 {
-    return getenv('MOU_ENV') === 'test' ? 'dol_mou_test' : 'dol_mou';
+    if (getenv('MOU_ENV') === 'test') {
+        return 'dol_mou_test';
+    }
+    $name = getenv('MOU_DB_NAME') ?: 'dol_mou';
+    if (!preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $name)) {
+        throw new RuntimeException('Invalid database name');
+    }
+    return $name;
 }
 
 function connectDatabase(bool $select = true): PDO

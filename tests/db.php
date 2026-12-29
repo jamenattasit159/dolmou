@@ -71,4 +71,18 @@ same(0, unverifiedMailTargets());
 same(0, db()->query('SELECT COUNT(*) FROM agencies WHERE email IS NOT NULL OR email_verified=1')->fetchColumn());
 same(['district'=>7,'land'=>1,'municipality'=>23,'sao'=>42],
     db()->query('SELECT type,COUNT(*) FROM agencies GROUP BY type ORDER BY CAST(type AS CHAR)')->fetchAll(PDO::FETCH_KEY_PAIR));
+
+// Test .env loader with quotes, comments, prefix filtering, and non-overwrite behavior
+$tmpEnv = tempnam(sys_get_temp_dir(), 'mou_env_');
+file_put_contents($tmpEnv, "# comment\nMOU_TEST_A=hello\nMOU_TEST_B=\"world value\"\nMOU_TEST_C='single'\nOTHER_KEY=ignored\n");
+putenv('MOU_TEST_A=preset');
+loadMouEnv($tmpEnv);
+unlink($tmpEnv);
+same('preset', getenv('MOU_TEST_A'));
+same('world value', getenv('MOU_TEST_B'));
+same('single', getenv('MOU_TEST_C'));
+same(false, getenv('OTHER_KEY'));
+putenv('MOU_TEST_A');
+putenv('MOU_TEST_B');
+putenv('MOU_TEST_C');
 echo "PASS db\n";

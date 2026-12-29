@@ -40,7 +40,7 @@ function session(data){
 init()
 import {pushControl} from './push.js'
 import {openChat,watch} from './chat.js?v=2'
-import {adminPage} from './admin.js'
+import {adminPage} from './admin.js?v=2'
 
 function passwordForm(){
  return submit(el('form','stack',

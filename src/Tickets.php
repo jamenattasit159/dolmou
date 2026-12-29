@@ -135,8 +135,9 @@ function createTicket(array $actor,array $input): int
 {
     $receiver = $input['receiver_id'] ?? null;
     ticketInput(is_int($receiver));
-    $stmt = db()->prepare("SELECT id FROM agencies WHERE id=? AND active=1 AND type<>'land' AND code<>? LOCK IN SHARE MODE");
-    $stmt->execute([$receiver,LAND_OFFICE_CODE]);
+    $stmt = db()->prepare("SELECT a.id FROM agencies a WHERE a.id=? AND a.active=1 AND a.id<>?
+        AND EXISTS (SELECT 1 FROM users u WHERE u.agency_id=a.id AND u.role='receiver' AND u.active=1) LOCK IN SHARE MODE");
+    $stmt->execute([$receiver,$actor['agency']]);
     ticketInput((bool)$stmt->fetchColumn());
     $date = ticketDate($input['visit_date'] ?? null);
     ticketInput($date >= (new DateTimeImmutable('today',new DateTimeZone('Asia/Bangkok')))->format('Y-m-d'));
@@ -199,9 +200,11 @@ function ticketAction(string $route,array $actor,array $input): array
         throw new RuntimeException('ไม่มีสิทธิ์ดำเนินการ',403);
     }
     if ($route === 'tickets.destinations') {
-        $stmt = db()->prepare("SELECT id,code,name,type,district FROM agencies
-            WHERE active=1 AND type<>'land' AND code<>? ORDER BY district,type,name");
-        $stmt->execute([LAND_OFFICE_CODE]);
+        $stmt = db()->prepare("SELECT a.id,a.code,a.name,a.type,a.district FROM agencies a
+            WHERE a.active=1 AND a.id<>?
+            AND EXISTS (SELECT 1 FROM users u WHERE u.agency_id=a.id AND u.role='receiver' AND u.active=1)
+            ORDER BY a.name,a.district");
+        $stmt->execute([$actor['agency']]);
         return $stmt->fetchAll();
     }
     $eventId = null;

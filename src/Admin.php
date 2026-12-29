@@ -27,7 +27,7 @@ function createUser(array $input): array
         checkAdminInput($agency === null);
     } else {
         checkAdminInput(is_int($agency) && in_array($role,['sender','receiver'],true));
-        $stmt = db()->prepare('SELECT code,type FROM agencies WHERE id=? AND active=1 FOR UPDATE');
+        $stmt = db()->prepare('SELECT code,type,agency_role FROM agencies WHERE id=? AND active=1 FOR UPDATE');
         $stmt->execute([$agency]);
         $office = $stmt->fetch();
         checkAdminInput($office && eligibleAccount(['role'=>$role]+$office));
@@ -55,6 +55,36 @@ function updateUser(string $action, int $actor, array $input): array
     return isset($password) ? ['id'=>$id,'password'=>$password] : ['id'=>$id];
 }
 
+function editStaff(array $input): array
+{
+    $id = $input['id'] ?? null;
+    $agency = $input['agency'] ?? null;
+    $role = $input['role'] ?? '';
+    checkAdminInput(is_int($id) && is_int($agency) && validUsername($input['username'] ?? null)
+        && in_array($role,['sender','receiver'],true));
+    $stmt = db()->prepare('SELECT * FROM agencies WHERE id=? FOR UPDATE');
+    $stmt->execute([$agency]);
+    $office = $stmt->fetch();
+    checkAdminInput($office && agencyRole($office)===$role);
+    $stmt = db()->prepare("SELECT agency_id FROM users WHERE id=? AND role<>'admin' FOR UPDATE");
+    $stmt->execute([$id]);
+    $old = $stmt->fetchColumn();
+    checkAdminInput($old!==false);
+    if ($old!==$agency) {
+        checkAdminInput((bool)$office['active']);
+        $stmt = db()->prepare('SELECT 1 FROM events WHERE user_id=? LIMIT 1');
+        $stmt->execute([$id]);
+        if ($stmt->fetchColumn()) {
+            throw new RuntimeException('บัญชีมีประวัติงานแล้ว กรุณาแก้บทบาทที่เมนูหน่วยงานเพื่อรักษาสังกัดในประวัติ',409);
+        }
+        db()->prepare('DELETE FROM push_subscriptions WHERE user_id=?')->execute([$id]);
+        db()->prepare('DELETE FROM ticket_reads WHERE user_id=?')->execute([$id]);
+    }
+    db()->prepare('UPDATE users SET username=?,display_name=?,agency_id=?,role=?,session_version=session_version+1 WHERE id=?')
+        ->execute([$input['username'],adminText($input,'display_name',150),$agency,$role,$id]);
+    return ['id'=>$id];
+}
+
 function saveAgency(array $input): array
 {
     $id = $input['id'] ?? null;
@@ -64,24 +94,34 @@ function saveAgency(array $input): array
     $district = $input['district'] ?? null;
     $email = $input['email'] ?? '';
     $verified = $input['email_verified'] ?? false;
-    checkAdminInput(in_array($district,ANG_THONG_DISTRICTS,true)
-        && validAgencyType($code,$type)
+    $role = $input['agency_role'] ?? null;
+    $validType = $role===null ? (validAgencyType($code,$type) || ($code!==LAND_OFFICE_CODE && $type==='other'))
+        : in_array($type,['land','district','municipality','sao','other'],true) && in_array($role,['sender','receiver'],true);
+    $validDistrict = in_array($district,ANG_THONG_DISTRICTS,true) || $district === '';
+    checkAdminInput($validDistrict && $validType
         && is_bool($input['active'] ?? null) && is_bool($verified) && is_string($email)
         && (($email === '' && !$verified) || (strlen($email)<=254 && filter_var($email,FILTER_VALIDATE_EMAIL))));
     $values = [$name,$district,(int)$input['active'],$email === '' ? null : $email,(int)$verified];
     if ($id === null) {
-        db()->prepare('INSERT INTO agencies (name,district,active,email,email_verified,code,type) VALUES (?,?,?,?,?,?,?)')
-            ->execute([...$values,$code,$type]);
+        db()->prepare('INSERT INTO agencies (name,district,active,email,email_verified,code,type,agency_role) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([...$values,$code,$type,$role]);
         return ['id'=>(int)db()->lastInsertId()];
     }
     checkAdminInput(is_int($id));
-    $stmt = db()->prepare('SELECT active FROM agencies WHERE id=? AND code=? AND type=? FOR UPDATE');
-    $stmt->execute([$id,$code,$type]);
-    $active = $stmt->fetchColumn();
-    checkAdminInput($active !== false);
-    db()->prepare('UPDATE agencies SET name=?,district=?,active=?,email=?,email_verified=? WHERE id=?')
-        ->execute([...$values,$id]);
-    if ($active && !$input['active']) {
+    $stmt = db()->prepare('SELECT * FROM agencies WHERE id=? FOR UPDATE');
+    $stmt->execute([$id]);
+    $old = $stmt->fetch();
+    checkAdminInput((bool)$old);
+    $role ??= agencyRole($old);
+    if (isset($input['previous_role']) && $input['previous_role']!==agencyRole($old)) {
+        throw new RuntimeException('บทบาทถูกแก้ไขแล้ว กรุณารีเฟรชก่อนบันทึก',409);
+    }
+    db()->prepare('UPDATE agencies SET name=?,district=?,active=?,email=?,email_verified=?,code=?,type=?,agency_role=? WHERE id=?')
+        ->execute([...$values,$code,$type,$role,$id]);
+    if ($role!==agencyRole($old)) {
+        db()->prepare("UPDATE users SET role=?,session_version=session_version+1 WHERE agency_id=? AND role<>'admin'")
+            ->execute([$role,$id]);
+    } elseif ($old['active'] && !$input['active']) {
         db()->prepare('UPDATE users SET session_version=session_version+1 WHERE agency_id=?')->execute([$id]);
     }
     return ['id'=>$id];
@@ -101,12 +141,17 @@ function adminAction(string $action,array $actor,array $input): array
             WHERE q.state IN ('retry','failed') ORDER BY q.id DESC LIMIT 500",
     ];
     if (isset($queries[$action])) {
-        return db()->query($queries[$action])->fetchAll();
+        $rows = db()->query($queries[$action])->fetchAll();
+        if ($action==='admin.agencies') {
+            foreach ($rows as $i=>$office) $rows[$i]['agency_role'] = agencyRole($office);
+        }
+        return $rows;
     }
     try {
         return transaction(function() use ($action,$actor,$input) {
             $result = match ($action) {
                 'admin.createUser'=>createUser($input),
+                'admin.editStaff'=>editStaff($input),
                 'admin.reset','admin.setUserActive'=>updateUser($action,$actor['id'],$input),
                 'admin.saveAgency'=>saveAgency($input),
                 default=>throw new RuntimeException('ไม่พบคำสั่ง',404),

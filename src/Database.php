@@ -58,6 +58,9 @@ function installSchema(): void
     }
     connectDatabase(false)->exec('CREATE DATABASE IF NOT EXISTS '.databaseName().' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
     db()->exec(file_get_contents(__DIR__.'/../database/schema.sql'));
+    if (!db()->query("SHOW COLUMNS FROM agencies LIKE 'agency_role'")->fetch()) {
+        db()->exec("ALTER TABLE agencies ADD agency_role ENUM('sender','receiver') DEFAULT NULL");
+    }
 }
 
 function agencyRegistry(): array

@@ -38,11 +38,17 @@ function rotateSession(?array $user = null): void
     }
 }
 
+function agencyRole(array $office): ?string
+{
+    if (isset($office['agency_role'])) return $office['agency_role'];
+    if ($office['code'] === LAND_OFFICE_CODE) return $office['type'] === 'land' ? 'sender' : null;
+    return $office['type'] === 'land' ? null : 'receiver';
+}
+
 function eligibleAccount(array $user): bool
 {
     return match ($user['role']) {
-        'sender' => $user['code'] === LAND_OFFICE_CODE && $user['type'] === 'land',
-        'receiver' => $user['code'] !== null && $user['code'] !== LAND_OFFICE_CODE && $user['type'] !== 'land',
+        'sender','receiver' => $user['code'] !== null && $user['role'] === agencyRole($user),
         'admin' => $user['code'] === null,
         default => false,
     };
@@ -50,7 +56,7 @@ function eligibleAccount(array $user): bool
 
 function currentUser(bool $touch=true): array
 {
-    $stmt = db()->prepare('SELECT u.id,u.agency_id agency,u.role,u.display_name,u.must_change,a.name agency_name,a.code,a.type
+    $stmt = db()->prepare('SELECT u.id,u.agency_id agency,u.role,u.display_name,u.must_change,a.name agency_name,a.code,a.type,a.agency_role
         FROM users u LEFT JOIN agencies a ON a.id=u.agency_id
         WHERE u.id=? AND u.session_version=? AND u.active=1 AND (u.agency_id IS NULL OR a.active=1)');
     $stmt->execute([$_SESSION['user_id'] ?? null,$_SESSION['session_version'] ?? null]);
@@ -62,7 +68,7 @@ function currentUser(bool $touch=true): array
     if ($touch) {
         $_SESSION['last_activity'] = time();
     }
-    unset($user['code'],$user['type']);
+    unset($user['code'],$user['type'],$user['agency_role']);
     $user['must_change'] = (bool)$user['must_change'];
     return $user;
 }
@@ -128,7 +134,7 @@ function login(array $input): array
 {
     $username = validUsername($input['username'] ?? null) ? $input['username'] : '';
     $attempt = reserveLogin($username);
-    $stmt = db()->prepare('SELECT u.id,u.session_version,u.password_hash,u.role,a.code,a.type FROM users u
+    $stmt = db()->prepare('SELECT u.id,u.session_version,u.password_hash,u.role,a.code,a.type,a.agency_role FROM users u
         LEFT JOIN agencies a ON a.id=u.agency_id WHERE u.username=? AND u.active=1
         AND (u.agency_id IS NULL OR a.active=1)');
     $stmt->execute([$username]);

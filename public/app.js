@@ -423,13 +423,18 @@ async function tickets(heading,body,sender){
   select('status','สถานะ',[['','ทุกสถานะ'],...Object.entries(statuses)],false),
   ...dateFields(),
   sender?select('receiver_id','ปลายทาง',[['','ทุกหน่วยงาน'],...options],false):'',
-  btn('ค้นหา',null,'btn primary','search'),btn('ล้างค่า',()=>{filters.reset();filters.requestSubmit()}))
- submit(filters,async data=>{
-  params=clean(data)
+  btn('ล้างค่า',()=>{filters.reset();apply()}))
+ let timer
+ const apply=async()=>{
+  clearTimeout(timer)
+  params=clean(Object.fromEntries(new FormData(filters)))
   if(params.receiver_id)params.receiver_id=+params.receiver_id
   page=0
-  await load()
- })
+  try{await load()}catch(e){if(e.message)notify(e.message)}
+ }
+ filters.onsubmit=e=>{e.preventDefault();apply()}
+ filters.q.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(apply,200)})
+ filters.addEventListener('change',e=>{if(e.target!==filters.q)apply()})
  if(sender)heading.append(btn('สร้างรายการ',async()=>create(formatDestinations(await api('tickets.destinations'))),'btn primary','plus'))
  body.replaceChildren(summary,el('section','panel',filters,el('div','row list-title',result,btn('รีเฟรช',()=>load())),list))
  function card(t){
@@ -447,7 +452,7 @@ async function tickets(heading,body,sender){
   const counts={total:rows.length,pending:0,blocked:0,closed:0,processing:0}
   for(const t of rows)counts[t.status]++
   if(!Object.keys(params).length)state.setBadge?.(counts.pending)
-  else state.syncBadge?.()
+  else if(background)state.syncBadge?.()
   summary.replaceChildren(...metrics(counts))
   result.textContent='ผลการค้นหา '+rows.length+' รายการ'
   const focus=document.activeElement.dataset.ticket

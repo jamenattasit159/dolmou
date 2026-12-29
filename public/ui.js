@@ -78,7 +78,19 @@ export function field(name,title,type='text',attrs={}){
  const node=type==='textarea'?el('textarea','textarea'):el('input','input')
  if(type!=='textarea')node.type=type
  Object.assign(node,{name,required:true,...attrs})
- return el('label','',title,node)
+ if(type!=='password')return el('label','',title,node)
+ const toggle=el('button','eye-btn',icon('eye'))
+ toggle.type='button'
+ toggle.ariaLabel='แสดงรหัสผ่าน'
+ toggle.ariaPressed='false'
+ toggle.onclick=()=>{
+   const visible=node.type==='password'
+   node.type=visible?'text':'password'
+   toggle.ariaLabel=visible?'ซ่อนรหัสผ่าน':'แสดงรหัสผ่าน'
+   toggle.ariaPressed=String(visible)
+   toggle.replaceChildren(icon(visible?'hide':'eye'))
+ }
+ return el('label','',title,el('span','password-field',node,toggle))
 }
 export function select(name,title,options,required=true){
  const node=Object.assign(el('select','select'),{name,required})

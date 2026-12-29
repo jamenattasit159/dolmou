@@ -1,4 +1,4 @@
-import { $,icon,api,state,notify,btn,el,div,field,select,submit,modal,small,date,pages,statuses,pill,uuid } from './ui.js'
+import { $,icon,api,state,notify,btn,el,div,field,select,submit,modal,small,date,pages,statuses,pill,uuid } from './ui.js?v=2'
 const auth=$('#auth')
 for(const node of document.querySelectorAll('[data-icon]'))node.replaceWith(icon(node.dataset.icon))
 $('#eye').onclick=()=>{
@@ -39,9 +39,9 @@ function session(data){
  if(state.user)dashboard()
 }
 init()
-import {pushControl} from './push.js?v=2'
-import {openChat,watch} from './chat.js?v=2'
-import {adminPage} from './admin.js?v=3'
+import {pushControl} from './push.js?v=3'
+import {openChat,watch} from './chat.js?v=3'
+import {adminPage} from './admin.js?v=4'
 
 function openRegister(){
  const list=el('datalist')
@@ -119,12 +119,14 @@ function openRegister(){
    }
    return ''
  }
+ const notes=new Map()
  function validate(){
    for(const input of touched){
      const error=problem(input)
      input.setAttribute('aria-invalid',String(!!error))
      const message=error||(hints[input.name]||'')
-     if(input.nextElementSibling.textContent!==message)input.nextElementSibling.textContent=message
+     const note=notes.get(input)
+     if(note&&note.textContent!==message)note.textContent=message
    }
  }
  for(const input of fields){
@@ -132,7 +134,8 @@ function openRegister(){
    note.id='reg-note-'+input.name
    note.setAttribute('aria-live','polite')
    input.setAttribute('aria-describedby',note.id)
-   input.after(note)
+   ;(input.closest('.password-field')||input).after(note)
+   notes.set(input,note)
    input.oninput=()=>{touched.add(input);validate()}
    input.onblur=()=>{touched.add(input);validate()}
  }
@@ -197,12 +200,14 @@ function passwordForm(){
    }
    return ''
  }
+ const notes=new Map()
  function validate(){
    for(const input of touched){
      const error=problem(input)
      input.setAttribute('aria-invalid',String(!!error))
      const message=error||(input===password?hint:'')
-     if(input.nextElementSibling.textContent!==message)input.nextElementSibling.textContent=message
+     const note=notes.get(input)
+     if(note&&note.textContent!==message)note.textContent=message
    }
  }
  for(const input of fields){
@@ -210,7 +215,8 @@ function passwordForm(){
    note.id='password-note-'+input.name
    note.setAttribute('aria-live','polite')
    input.setAttribute('aria-describedby',note.id)
-   input.after(note)
+   ;(input.closest('.password-field')||input).after(note)
+   notes.set(input,note)
    input.oninput=()=>{
      if(input===current)rejected=false
      touched.add(input)

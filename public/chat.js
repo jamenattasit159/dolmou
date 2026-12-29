@@ -1,4 +1,4 @@
-import {$,api,state,notify,btn,el,div,field,select,submit,modal,small,date,statuses,pill,uuid} from './ui.js'
+import {$,api,state,notify,btn,el,div,field,select,submit,modal,small,date,statuses,pill,uuid} from './ui.js?v=2'
 
 let chat=null
 const drafts=new Map()

@@ -1,4 +1,4 @@
-import {api,btn,div,el,modal,notify,state} from './ui.js'
+import {api,btn,div,el,modal,notify,state} from './ui.js?v=2'
 
 function keyBytes(base64){
  const raw=atob(base64.replace(/-/g,'+').replace(/_/g,'/'))

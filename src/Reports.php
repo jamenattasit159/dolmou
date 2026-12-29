@@ -20,8 +20,8 @@ function rateTicket(array $actor,array $input): array
         }
         if ($prior===null) {
             try {
-                db()->prepare('INSERT INTO ratings (ticket_id,user_id,score) VALUES (?,?,?)')
-                    ->execute([$id,$actor['id'],$score]);
+                db()->prepare('INSERT INTO ratings (ticket_id,user_id,score,membership_id) VALUES (?,?,?,(SELECT id FROM memberships WHERE current_user_id=?))')
+                    ->execute([$id,$actor['id'],$score,$actor['id']]);
             } catch (PDOException $e) {
                 if (($e->errorInfo[1] ?? null) !== 1062) {
                     throw $e;

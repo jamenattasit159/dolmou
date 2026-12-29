@@ -45,7 +45,7 @@ fail=false
 await toggle.onclick()
 assert.equal(test.hidden,false)
 assert.match(notice.textContent,/ส่งคำขอทดสอบแล้ว/)
-const event={id:1,ticket_id:23,kind:'created'}
+const event={id:1,ticket_id:23,public_id:'a'.repeat(32),kind:'created'}
 state.showIncoming({...event,incoming:event.kind})
 await Promise.resolve()
 assert.equal(shown.length,1)
@@ -57,7 +57,7 @@ remote({title:'test',tag:'mou-test'})
 await Promise.all(pending)
 assert.equal(shown.length,4)
 assert.match(shown[0].title,/รายการใหม่.*MOU-000023/)
-assert.equal(shown[0].data.url,'./#ticket-23')
+assert.equal(shown[0].data.url,'./#ticket-'+'a'.repeat(32))
 assert.match(shown[1].title,/ข้อความใหม่/)
 assert.match(shown[2].title,/อัปเดตสถานะ/)
 assert.equal(shown[3].title,'test')

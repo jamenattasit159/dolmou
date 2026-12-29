@@ -27,7 +27,7 @@ function resetTestDatabase(): void
     $db = db();
     same('dol_mou_test', $db->query('SELECT DATABASE()')->fetchColumn());
     foreach (['push_subscriptions','mail_queue','events','ratings','status_history','ticket_reads','messages','commands',
-              'tickets','audit_log','login_attempts','users','agencies','settings'] as $table) {
+              'tickets','invitations','memberships','agency_aliases','audit_log','login_attempts','users','agencies','settings'] as $table) {
         $db->exec("DELETE FROM dol_mou_test.$table");
     }
 }
@@ -42,14 +42,15 @@ function fixture(): array
     importAgencies(db(), $agencies);
     $ids = db()->query('SELECT code,id FROM agencies')->fetchAll(PDO::FETCH_KEY_PAIR);
     $ids['sender'] = $ids['DOL15'];
-    $insert = db()->prepare('INSERT INTO users (agency_id,username,display_name,role,password_hash,must_change) VALUES (?,?,?,?,?,0)');
+    $insert = db()->prepare('INSERT INTO users (username,display_name,account_type,password_hash,must_change) VALUES (?,?,?,?,0)');
     $hash = password_hash('Demo-Password-123!', PASSWORD_DEFAULT);
     $users = [];
     foreach (['sender','receiver','other','colleague','admin'] as $name) {
         $agency = $ids[$name === 'colleague' ? 'receiver' : $name] ?? null;
         $role = in_array($name, ['admin','sender'], true) ? $name : 'receiver';
-        $insert->execute([$agency, $name, "ทดสอบ $name", $role, $hash]);
+        $insert->execute([$name, "ทดสอบ $name", $agency?'staff':'admin', $hash]);
         $users[$name] = ['id'=>(int) db()->lastInsertId(),'agency'=>$agency,'role'=>$role];
+        if ($agency) joinAgency($users[$name]['id'],$agency);
     }
     return $users;
 }

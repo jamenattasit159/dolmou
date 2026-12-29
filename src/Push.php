@@ -171,11 +171,12 @@ function sendPushBatch(array $subs,string $payload,int $ttl): int
 
 function pushRecipients(int $ticketId,int $actorId): array
 {
-    $stmt = db()->prepare('SELECT ps.id,ps.endpoint,ps.p256dh,ps.auth
+    $stmt = db()->prepare('SELECT t.public_id,ps.id,ps.endpoint,ps.p256dh,ps.auth
         FROM tickets t
-        JOIN users actor ON actor.id=? AND actor.agency_id IN (t.sender_id,t.receiver_id)
-        JOIN users target ON target.agency_id=IF(actor.agency_id=t.sender_id,t.receiver_id,t.sender_id)
+        JOIN account_access actor ON actor.id=? AND actor.agency_id IN (t.sender_id,t.receiver_id)
+        JOIN account_access target ON target.agency_id=IF(actor.agency_id=t.sender_id,t.receiver_id,t.sender_id)
             AND target.active=1 AND target.id<>actor.id
+        JOIN agencies dest ON dest.id=target.agency_id AND dest.active=1
         JOIN push_subscriptions ps ON ps.user_id=target.id
         WHERE t.id=?');
     $stmt->execute([$actorId,$ticketId]);
@@ -190,7 +191,7 @@ function sendPushForEvent(int $eventId,int $ticketId,string $kind,int $actorId):
     try {
         $subs = pushRecipients($ticketId,$actorId);
         if (!$subs) return;
-        $payload = json_encode(['id'=>$eventId,'ticket_id'=>$ticketId,'kind'=>$kind],JSON_THROW_ON_ERROR);
+        $payload = json_encode(['id'=>$eventId,'ticket_id'=>$ticketId,'public_id'=>$subs[0]['public_id'],'kind'=>$kind],JSON_THROW_ON_ERROR);
         sendPushBatch($subs,$payload,86400);
     } catch (Throwable $e) {
         // Never expose endpoint URLs or keys, or fail the originating action.

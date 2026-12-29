@@ -7,12 +7,13 @@ $('#eye').onclick=()=>{
  $('#eye').ariaPressed=String(visible)
  $('#eye').replaceChildren(icon(visible?'hide':'eye'))
 }
+$('#register-btn').onclick=()=>openRegister()
 auth.onsubmit=async event=>{
  event.preventDefault()
- auth.querySelector('.btn').disabled=true
+ auth.querySelector('.btn.primary').disabled=true
  try{session(await api('login',Object.fromEntries(new FormData(auth))))}
  catch(error){auth.querySelector('[role=alert]').textContent=error.message}
- finally{auth.querySelector('.btn').disabled=false}
+ finally{auth.querySelector('.btn.primary').disabled=false}
 }
 async function init(){
  try{session(await api('session',{},true))}
@@ -31,27 +32,208 @@ function session(data){
  auth.reset()
  if(auth.password.type==='text')$('#eye').click()
  auth.querySelector('[role=alert]').textContent=''
- auth.querySelector('.btn').disabled=!state.csrf
+ for(const b of auth.querySelectorAll('.btn'))b.disabled=!state.csrf
  $('#app').replaceChildren()
  $('#login').hidden=!!state.user
  $('#app').hidden=!state.user
  if(state.user)dashboard()
 }
 init()
-import {pushControl} from './push.js'
+import {pushControl} from './push.js?v=2'
 import {openChat,watch} from './chat.js?v=2'
-import {adminPage} from './admin.js?v=2'
+import {adminPage} from './admin.js?v=3'
 
+function openRegister(){
+ const list=el('datalist')
+ list.id='local-offices'
+ const preview=el('small','')
+ preview.setAttribute('aria-live','polite')
+ const form=el('form','stack password-form',
+  select('agency_type','ประเภทหน่วยงาน',[['','เลือกประเภทหน่วยงาน'],['municipality','เทศบาล'],['sao','องค์การบริหารส่วนตำบล']]),
+  field('agency_name','ชื่อพื้นที่','text',{maxLength:150,autocomplete:'off',placeholder:'เลือกประเภทหน่วยงานก่อน',disabled:true}),
+  preview,
+  field('invite_code','รหัสเชิญ','text',{maxLength:64,autocomplete:'off',placeholder:'รหัสที่ได้รับจากผู้ดูแลหน่วยงาน'}),
+  field('display_name','ชื่อ-นามสกุล เจ้าหน้าที่','text',{maxLength:150,placeholder:'ชื่อผู้รับผิดชอบ'}),
+  field('username','ชื่อผู้ใช้','text',{maxLength:100,autocomplete:'username',placeholder:'ตัวอักษรภาษาอังกฤษ ตัวเลข . _ หรือ -'}),
+  field('password','รหัสผ่าน','password',{autocomplete:'new-password',placeholder:'อย่างน้อย 12 ตัวอักษร'}),
+  field('confirm','ยืนยันรหัสผ่าน','password',{autocomplete:'new-password',placeholder:'กรอกรหัสผ่านอีกครั้ง'}),
+  btn('ตรวจสอบข้อมูล',null,'btn primary'))
+ form.noValidate=true
+ const {agency_type,invite_code,agency_name,display_name,username,password,confirm}=form.elements
+ const fields=[agency_type,agency_name,invite_code,display_name,username,password,confirm]
+ form.append(list)
+ agency_name.setAttribute('list',list.id)
+ let offices=[]
+ const short=(type,name)=>name.trim().replace(/\s+/gu,'').replace(type==='municipality'?/^เทศบาล(?:ตำบล|เมือง|นคร)?/:/^(องค์การบริหารส่วนตำบล|อบต\.?)/,'')
+ function refreshOffice(){
+   const type=agency_type.value
+   const area=short(type,agency_name.value)
+   const match=offices.find(a=>a.type===type&&short(type,a.name)===area)
+   preview.hidden=!type||!area
+   preview.textContent=match?match.name+' · อำเภอ'+match.district:'ตรวจสอบชื่อพื้นที่ให้ตรงกับคำเชิญ'
+   return match?.name||((type==='municipality'?'เทศบาล':'องค์การบริหารส่วนตำบล')+area)
+ }
+ function options(){
+   const type=agency_type.value
+   list.replaceChildren(...offices.filter(a=>a.type===type).map(a=>new Option(a.name,short(type,a.name))))
+   refreshOffice()
+ }
+ agency_type.onchange=()=>{
+   agency_name.disabled=!agency_type.value
+   agency_name.value=''
+   touched.delete(agency_name)
+   agency_name.removeAttribute('aria-invalid')
+   agency_name.nextElementSibling.textContent=''
+   agency_name.placeholder=agency_type.value==='municipality'?'เช่น สามโก้':agency_type.value?'เช่น อบทม':'เลือกประเภทหน่วยงานก่อน'
+   agency_name.parentElement.firstChild.textContent=agency_type.value==='municipality'?'ชื่อเทศบาล (กรอกเฉพาะชื่อพื้นที่)':agency_type.value?'ชื่อองค์การบริหารส่วนตำบล (กรอกเฉพาะชื่อพื้นที่)':'ชื่อพื้นที่'
+   options()
+   validate()
+ }
+ agency_name.addEventListener('input',refreshOffice)
+ refreshOffice()
+ api('registration.offices').then(rows=>{offices=rows;options()}).catch(()=>{preview.textContent='โหลดทะเบียนไม่ได้ กรุณาพิมพ์ชื่อพื้นที่ตามคำเชิญ'})
+
+ const touched=new Set()
+ const encoder=new TextEncoder()
+ const hints={username:'ใช้ตัวอักษรภาษาอังกฤษ ตัวเลข . _ หรือ -',password:'อย่างน้อย 12 ตัวอักษร และไม่เกิน 72 ไบต์'}
+ function problem(input){
+   const val=input.value.trim()
+   if(input===invite_code)return val?'':'กรุณากรอกรหัสเชิญ (Invite Code)'
+   if(input===agency_type)return val?'':'กรุณาเลือกประเภทหน่วยงาน'
+   if(input===agency_name)return !agency_type.value||short(agency_type.value,val)?'':'กรุณากรอกชื่อพื้นที่'
+   if(input===display_name)return val?'':'กรุณากรอกชื่อ-นามสกุล เจ้าหน้าที่'
+   if(input===username){
+     if(!input.value)return 'กรุณากรอกชื่อผู้ใช้'
+     if(!/^[a-zA-Z0-9._-]+$/.test(input.value))return 'ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข . _ หรือ -'
+     return ''
+   }
+   if(input===password){
+     if(!input.value)return 'กรุณากรอกรหัสผ่าน'
+     if(encoder.encode(input.value).length>72)return 'รหัสผ่านยาวเกิน 72 ไบต์ กรุณาลดจำนวนตัวอักษร'
+     const missing=12-Array.from(input.value).length
+     return missing>0?'กรอกอีก '+missing+' ตัวอักษร ให้ครบ 12 ตัวอักษร':''
+   }
+   if(input===confirm){
+     if(!input.value)return 'กรุณายืนยันรหัสผ่าน'
+     return input.value===password.value?'':'รหัสผ่านไม่ตรงกัน'
+   }
+   return ''
+ }
+ function validate(){
+   for(const input of touched){
+     const error=problem(input)
+     input.setAttribute('aria-invalid',String(!!error))
+     const message=error||(hints[input.name]||'')
+     if(input.nextElementSibling.textContent!==message)input.nextElementSibling.textContent=message
+   }
+ }
+ for(const input of fields){
+   const note=el('span','password-note',hints[input.name]||'')
+   note.id='reg-note-'+input.name
+   note.setAttribute('aria-live','polite')
+   input.setAttribute('aria-describedby',note.id)
+   input.after(note)
+   input.oninput=()=>{touched.add(input);validate()}
+   input.onblur=()=>{touched.add(input);validate()}
+ }
+ const dialog=modal('สมัครใช้งานสำหรับหน่วยงาน',form)
+ submit(form,data=>{
+   fields.forEach(input=>touched.add(input))
+   validate()
+   const invalid=fields.find(input=>input.getAttribute('aria-invalid')==='true')
+   if(invalid){invalid.focus();return}
+   const payload={
+     invite_code:data.invite_code.trim(),
+     agency_type:data.agency_type,
+     agency_name:data.agency_name.trim(),
+     display_name:data.display_name.trim(),
+     username:data.username,
+     password:data.password
+   }
+   const row=(label,value)=>el('div','review-row',small(label),el('strong','',value))
+   const summary=el('div','review-box',
+     row('หน่วยงาน',refreshOffice()),
+     row('บทบาท','ผู้รับ'),
+     row('ชื่อ-นามสกุล เจ้าหน้าที่',payload.display_name),
+     row('ชื่อผู้ใช้',payload.username),
+     row('รหัสผ่าน','•••••••••••• (ตั้งค่าแล้ว)'))
+   const confirmForm=el('form','stack',
+     small('กรุณาตรวจสอบความถูกต้องของข้อมูลก่อนยืนยันการสร้างบัญชี'),
+     summary,
+     btn('ยืนยันการสร้าง',null,'btn primary'),
+     btn('กลับไปแก้ไข',()=>check.close()))
+   const check=modal('ตรวจสอบข้อมูลก่อนยืนยันการสร้าง',confirmForm)
+   submit(confirmForm,async()=>{
+     const res=await api('register',payload)
+     check.close()
+     dialog.close()
+     session(res)
+     notify('สมัครใช้งานเรียบร้อยแล้ว')
+   })
+ })
+}
 function passwordForm(){
- return submit(el('form','stack',
+ const form=el('form','stack password-form',
   field('current_password','รหัสผ่านเดิม','password',{autocomplete:'current-password'}),
-  field('password','รหัสผ่านใหม่','password',{minLength:12,autocomplete:'new-password'}),
-  small('อย่างน้อย 12 ตัวอักษร และไม่เกิน 72 ไบต์'),
+  field('password','รหัสผ่านใหม่','password',{autocomplete:'new-password'}),
   field('confirm','ยืนยันรหัสผ่านใหม่','password',{autocomplete:'new-password'}),
-  btn('บันทึกรหัสผ่าน',null,'btn primary')),async data=>{
-    if(data.password!==data.confirm)throw new Error('รหัสผ่านใหม่ไม่ตรงกัน')
+  btn('บันทึกรหัสผ่าน',null,'btn primary'))
+ form.noValidate=true
+ const {current_password:current,password,confirm}=form.elements
+ const fields=[current,password,confirm]
+ const touched=new Set()
+ const encoder=new TextEncoder()
+ const hint='อย่างน้อย 12 ตัวอักษร และไม่เกิน 72 ไบต์'
+ let rejected=false
+ function problem(input){
+   if(!input.value)return {current_password:'กรุณากรอกรหัสผ่านเดิม',password:'กรุณากรอกรหัสผ่านใหม่',confirm:'กรุณายืนยันรหัสผ่านใหม่'}[input.name]
+   if(input===current&&rejected)return 'รหัสผ่านเดิมไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง'
+   if(input===confirm)return input.value===password.value?'':'รหัสผ่านไม่ตรงกับรหัสผ่านใหม่'
+   if(encoder.encode(input.value).length>72)return 'รหัสผ่านยาวเกิน 72 ไบต์ กรุณาลดจำนวนตัวอักษร'
+   if(input===password){
+     const missing=12-Array.from(password.value).length
+     if(missing>0)return 'กรอกอีก '+missing+' ตัวอักษร ให้ครบ 12 ตัวอักษร'
+     if(password.value===current.value)return 'รหัสผ่านใหม่ต้องต่างจากรหัสผ่านเดิม'
+   }
+   return ''
+ }
+ function validate(){
+   for(const input of touched){
+     const error=problem(input)
+     input.setAttribute('aria-invalid',String(!!error))
+     const message=error||(input===password?hint:'')
+     if(input.nextElementSibling.textContent!==message)input.nextElementSibling.textContent=message
+   }
+ }
+ for(const input of fields){
+   const note=el('span','password-note',input===password?hint:'')
+   note.id='password-note-'+input.name
+   note.setAttribute('aria-live','polite')
+   input.setAttribute('aria-describedby',note.id)
+   input.after(note)
+   input.oninput=()=>{
+     if(input===current)rejected=false
+     touched.add(input)
+     validate()
+   }
+   input.onblur=()=>{touched.add(input);validate()}
+ }
+ return submit(form,async data=>{
+    fields.forEach(input=>touched.add(input))
+    validate()
+    const invalid=fields.find(input=>input.getAttribute('aria-invalid')==='true')
+    if(invalid){invalid.focus();return}
     delete data.confirm
-    session(await api('password',data))
+    try{session(await api('password',data))}
+    catch(e){
+      if(e.status!==403||e.message!=='รหัสผ่านเดิมไม่ถูกต้อง')throw e
+      if(current.value===data.current_password){
+        rejected=true
+        validate()
+        current.focus()
+      }
+      return
+    }
     notify('เปลี่ยนรหัสผ่านแล้ว')
  })
 }
@@ -74,7 +256,7 @@ function dashboard(){
    $('#app').append(el('main','reset panel',el('h1','','เปลี่ยนรหัสผ่านชั่วคราว'),passwordForm(),logout))
    return
  }
- const menu=admin?{users:['บัญชีผู้ใช้','user'],agencies:['หน่วยงาน','agency'],mail:['คิวอีเมล','mail'],audit:['ประวัติการจัดการ','report']}:
+ const menu=admin?{users:['บัญชีผู้ใช้','user'],agencies:['หน่วยงาน','agency'],invitations:['รหัสเชิญ','lock'],mail:['คิวอีเมล','mail'],audit:['ประวัติการจัดการ','report']}:
  {tickets:[sender?'รายการส่ง':'รายการรับ','inbox'],reports:['รายงาน','report']}
  menu.guide=['คู่มือการใช้งาน','book']
  const nav=el('nav'),content=el('main','content'),crumb=el('span')
@@ -119,8 +301,8 @@ function dashboard(){
  if(admin)return
  const stop=watch()
  const openLink=()=>{
-   const match=location.hash.match(/^#ticket-(\d+)$/)
-   if(match)openChat(+match[1]).catch(e=>notify(e.message))
+   const match=location.hash.match(/^#ticket-([0-9a-f]{32})$/)
+   if(match)api('tickets.resolve',{public_id:match[1]}).then(({id})=>openChat(id)).catch(e=>notify(e.message))
  }
  window.addEventListener('hashchange',openLink)
  openLink()
@@ -136,10 +318,11 @@ const clean=data=>Object.fromEntries(Object.entries(data).filter(([,v])=>v))
 function metrics(counts){
  return Object.entries({total:'ทั้งหมด',...statuses}).map(([key,title])=>el('div','metric '+key,title,el('strong','',counts[key])))
 }
+const formatDestinations=rows=>rows.map(a=>[a.id,a.district?a.name+' · '+a.district:a.name])
 async function tickets(heading,body,sender){
  const destinations=sender?await api('tickets.destinations'):[]
  if(!body.isConnected)return
- const options=destinations.map(a=>[a.id,a.name+' · '+a.district])
+ const options=formatDestinations(destinations)
  const summary=el('div','metrics'),list=div(),result=el('h2')
  let page=0,seq=0,params={}
  const filters=el('form','filters',
@@ -154,7 +337,7 @@ async function tickets(heading,body,sender){
   page=0
   await load()
  })
- if(sender)heading.append(btn('สร้างรายการ',()=>create(options),'btn primary','plus'))
+ if(sender)heading.append(btn('สร้างรายการ',async()=>create(formatDestinations(await api('tickets.destinations'))),'btn primary','plus'))
  body.replaceChildren(summary,el('section','panel',filters,el('div','row list-title',result,btn('รีเฟรช',()=>load())),list))
  function card(t){
   const b=btn('',()=>openChat(t.id),'ticket')
@@ -181,8 +364,9 @@ async function tickets(heading,body,sender){
 }
 function create(options){
  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'})
+ const placeholder=options.length?'เลือกหน่วยงาน':'ยังไม่มีหน่วยงานที่สมัครใช้งาน'
  const form=el('form','stack',small(state.user.agency_name+' · '+state.user.display_name),
-   select('receiver_id','หน่วยงานปลายทาง',[['','เลือกหน่วยงาน'],...options]),
+   select('receiver_id','หน่วยงานปลายทาง',[['',placeholder],...options]),
    field('visit_date','วันเข้าติดต่อ','date',{min:today}),field('applicant','ชื่อผู้ขอ','text',{maxLength:200}),
    field('subject','เรื่อง','textarea',{maxLength:500}),field('note','หมายเหตุ (ถ้ามี)','textarea',{required:false,maxLength:10000}),
    btn('ตรวจสอบข้อมูล',null,'btn primary'))

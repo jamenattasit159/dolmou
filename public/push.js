@@ -18,7 +18,7 @@ export function pushControl(){
      if(epoch!==state.epoch||Notification.permission!=='granted')return
      navigator.serviceWorker.ready.then(reg=>{
        if(epoch===state.epoch&&device===sub)reg.active?.postMessage({
-         type:'mou-event',id:event.id,ticket_id:event.ticket_id,kind:event.incoming
+         type:'mou-event',id:event.id,ticket_id:event.ticket_id,public_id:event.public_id,kind:event.incoming
        })
      }).catch(()=>notify('แสดงการแจ้งเตือนไม่สำเร็จ กรุณาลองทดสอบการแจ้งเตือน'))
    }:null

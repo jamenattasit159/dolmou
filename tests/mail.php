@@ -30,10 +30,11 @@ same(1,deliverBatch($db,function(...$mail) use ($send) {
 }));
 same(2,count($out));
 same(3,$db->query("SELECT COUNT(*) FROM mail_queue WHERE state='sent'")->fetchColumn());
+$publicId = $db->query('SELECT public_id FROM tickets WHERE id='.(int)$id)->fetchColumn();
 foreach ($out as [$to,$subject,$body]) {
     same('receiver@example.test',$to);
     same(false,str_contains($subject.$body,'secret'));
-    same(true,str_contains($body,"https://example.test/mou/#ticket-$id"));
+    same(true,str_contains($body,"https://example.test/mou/#ticket-$publicId"));
 }
 
 same(200,api('tickets.transition','receiver',[

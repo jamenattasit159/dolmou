@@ -77,7 +77,7 @@ same(200,api('session')->status);
 same($activity,$_SESSION['last_activity']);
 unset($_SERVER['HTTP_X_MOU_BACKGROUND']);
 same(2,count($events));
-same(['id','ticket_id','incoming'],array_keys($events[0]));
+same(['id','ticket_id','public_id','incoming'],array_keys($events[0]));
 same([null,null],array_column($events,'incoming'));
 same(['created','message'],array_column(api('events.list','receiver',['cursor'=>0])->data,'incoming'));
 $cursor = $events[1]['id'];

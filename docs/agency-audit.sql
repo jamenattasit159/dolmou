@@ -1,14 +1,9 @@
 -- Read-only audit for the existing DOL MOU schema. Run against the intended database.
 SELECT DATABASE() AS database_name, COUNT(*) AS agencies FROM agencies;
 
--- Resolve legacy defaults using the same rules as agencyRole() in src/Auth.php.
 WITH offices AS (
-    SELECT id,code,name,type,district,active,email_verified,
-           COALESCE(agency_role, CASE
-             WHEN code='DOL15' AND type='land' THEN 'sender'
-             WHEN code<>'DOL15' AND type<>'land' THEN 'receiver'
-           END) AS effective_role
-    FROM agencies
+    SELECT id,code,name,type,district,active,email_verified,agency_role AS effective_role
+    FROM agencies WHERE merged_into IS NULL
 )
 SELECT a.id,a.code,a.name,a.type,a.district,a.active,a.effective_role,a.email_verified,
        COUNT(u.id) AS staff,
@@ -17,7 +12,7 @@ SELECT a.id,a.code,a.name,a.type,a.district,a.active,a.effective_role,a.email_ve
        (SELECT COUNT(*) FROM tickets WHERE sender_id=a.id) AS sent,
        (SELECT COUNT(*) FROM tickets WHERE receiver_id=a.id) AS received,
        (SELECT COUNT(*) FROM mail_queue WHERE agency_id=a.id AND state='pending') AS pending_mail
-FROM offices a LEFT JOIN users u ON u.agency_id=a.id AND u.role<>'admin'
+FROM offices a LEFT JOIN account_access u ON u.agency_id=a.id AND u.role<>'admin'
 GROUP BY a.id,a.code,a.name,a.type,a.district,a.active,a.effective_role,a.email_verified
 ORDER BY a.id;
 

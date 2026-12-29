@@ -1,10 +1,24 @@
+CREATE TABLE IF NOT EXISTS agency_types (
+  code VARCHAR(20) PRIMARY KEY, name VARCHAR(80) NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO agency_types VALUES ('land','สำนักงานที่ดิน'),('district','ที่ว่าการอำเภอ'),
+  ('municipality','เทศบาล'),('sao','องค์การบริหารส่วนตำบล'),('other','หน่วยงานอื่น');
+
+CREATE TABLE IF NOT EXISTS districts (
+  code CHAR(4) PRIMARY KEY, name VARCHAR(80) NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO districts VALUES ('1501','เมืองอ่างทอง'),('1502','ไชโย'),('1503','ป่าโมก'),
+ ('1504','โพธิ์ทอง'),('1505','แสวงหา'),('1506','วิเศษชัยชาญ'),('1507','สามโก้');
+
 CREATE TABLE IF NOT EXISTS agencies (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL UNIQUE,
   name VARCHAR(255) NOT NULL,
-  agency_role ENUM('sender','receiver') DEFAULT NULL,
-  type ENUM('land','district','municipality','sao','other') NOT NULL,
-  district VARCHAR(80) NOT NULL,
+  agency_role ENUM('sender','receiver') NOT NULL,
+  type VARCHAR(20) NOT NULL,
+  district VARCHAR(80) NULL,
+  FOREIGN KEY(type) REFERENCES agency_types(code),
+  FOREIGN KEY(district) REFERENCES districts(name),
   active BOOLEAN NOT NULL DEFAULT TRUE,
   email VARCHAR(254),
   email_verified BOOLEAN NOT NULL DEFAULT FALSE,
@@ -14,16 +28,13 @@ CREATE TABLE IF NOT EXISTS agencies (
 
 CREATE TABLE IF NOT EXISTS users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  agency_id INT UNSIGNED,
   username VARCHAR(100) NOT NULL UNIQUE,
   display_name VARCHAR(150) NOT NULL,
-  role ENUM('admin','sender','receiver') NOT NULL,
+  account_type ENUM('admin','staff') NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   must_change BOOLEAN NOT NULL DEFAULT TRUE,
   active BOOLEAN NOT NULL DEFAULT TRUE,
-  session_version INT UNSIGNED NOT NULL DEFAULT 1,
-  FOREIGN KEY (agency_id) REFERENCES agencies(id),
-  CHECK (role='admin' OR agency_id IS NOT NULL)
+  session_version INT UNSIGNED NOT NULL DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS login_attempts (

@@ -15,8 +15,8 @@ function sendText(array $actor,int $ticket,string $text,string $requestId): int
         if ($row['status'] === 'closed') {
             throw new RuntimeException('เรื่องปิดแล้ว ไม่สามารถส่งข้อความได้',409);
         }
-        db()->prepare('INSERT INTO messages (ticket_id,user_id,body) VALUES (?,?,?)')
-            ->execute([$ticket,$actor['id'],ticketText($text,4000)]);
+        db()->prepare('INSERT INTO messages (ticket_id,user_id,body,membership_id) VALUES (?,?,?,(SELECT id FROM memberships WHERE current_user_id=?))')
+            ->execute([$ticket,$actor['id'],ticketText($text,4000),$actor['id']]);
         $id = (int)db()->lastInsertId();
         db()->prepare('UPDATE tickets SET updated_at=UTC_TIMESTAMP() WHERE id=?')->execute([$ticket]);
         saveCommand($actor,$requestId,'message',$ticket,$id);

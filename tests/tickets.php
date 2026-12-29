@@ -66,6 +66,13 @@ same([$receiver],array_column(api('tickets.destinations','sender')->data,'id'));
 same(422,api('tickets.create','sender',['receiver_id'=>$users['other']['agency']]+$new)->status);
 db()->exec("UPDATE agencies SET active=1 WHERE code='other'");
 
+// Agency with no active receiver user must not appear in destinations or accept tickets
+db()->exec("INSERT INTO agencies (code,name,type,district,active,agency_role) VALUES ('unreg','หน่วยงานยังไม่สมัคร','sao','ไชโย',1,'receiver')");
+$unregId = (int)db()->lastInsertId();
+same(false,in_array($unregId,array_column(api('tickets.destinations','sender')->data,'id'),true));
+same(422,api('tickets.create','sender',['receiver_id'=>$unregId]+$new)->status);
+db()->exec("DELETE FROM agencies WHERE id=$unregId");
+
 $created = api('tickets.create','sender',$new);
 same(200,$created->status);
 $row = $created->data;

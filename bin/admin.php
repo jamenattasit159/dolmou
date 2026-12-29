@@ -13,7 +13,7 @@ if ($argc !== 3 || !validUsername($argv[1])) {
 }
 try {
     $result = transaction(function() use ($argv) {
-        if (db()->query("SELECT id FROM users WHERE role='admin' LIMIT 1 FOR UPDATE")->fetchColumn()) {
+        if (db()->query("SELECT id FROM users WHERE account_type='admin' LIMIT 1 FOR UPDATE")->fetchColumn()) {
             throw new RuntimeException('Admin exists',409);
         }
         $user = createUser(['role'=>'admin','username'=>$argv[1],'display_name'=>$argv[2]]);

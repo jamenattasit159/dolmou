@@ -2,9 +2,9 @@ import {api,state,notify,btn,el,div,field,select,submit,modal,small,date,pages} 
 
 const roles={sender:'ผู้ส่ง',receiver:'ผู้รับ',admin:'ผู้ดูแลระบบ'}
 const staffRoles=[['sender','ผู้ส่ง'],['receiver','ผู้รับ']]
-const types={district:'อำเภอ',municipality:'เทศบาล',sao:'อบต.',other:'หน่วยงานอื่น',land:'สำนักงานที่ดิน'}
+const types={district:'อำเภอ',municipality:'เทศบาล',sao:'องค์การบริหารส่วนตำบล',other:'หน่วยงานอื่น',land:'สำนักงานที่ดิน'}
 const districts=['เมืองอ่างทอง','ไชโย','ป่าโมก','โพธิ์ทอง','แสวงหา','วิเศษชัยชาญ','สามโก้']
-const audit={login:'เข้าสู่ระบบ',logout:'ออกจากระบบ',password:'เปลี่ยนรหัสผ่าน',bootstrap:'สร้างผู้ดูแลระบบ','admin.createUser':'เพิ่มบัญชี','admin.editStaff':'แก้ไขบัญชีเจ้าหน้าที่','admin.suspend':'ระงับบัญชี','admin.activate':'เปิดใช้บัญชี','admin.reset':'รีเซ็ตรหัสผ่าน','admin.saveAgency':'บันทึกหน่วยงาน'}
+const audit={login:'เข้าสู่ระบบ',logout:'ออกจากระบบ',register:'สมัครใช้งานหน่วยงาน',password:'เปลี่ยนรหัสผ่าน',bootstrap:'สร้างผู้ดูแลระบบ','admin.createUser':'เพิ่มบัญชี','admin.editStaff':'แก้ไขบัญชีเจ้าหน้าที่','admin.suspend':'ระงับบัญชี','admin.activate':'เปิดใช้บัญชี','admin.reset':'รีเซ็ตรหัสผ่าน','admin.saveAgency':'บันทึกหน่วยงาน','admin.issueInvite':'ออกรหัสเชิญ','admin.revokeInvite':'ยกเลิกรหัสเชิญ','admin.unlock':'ปลดล็อกบัญชี'}
 function check(name,label,checked){
  return el('label','check',Object.assign(el('input','checkbox'),{name,checked:!!checked,type:'checkbox'}),label)
 }
@@ -20,7 +20,7 @@ export async function adminPage(key,heading,body){
  body.replaceChildren(el('section','panel',query,list))
  async function load(){
    records=await api('admin.'+key)
-   if(key==='users')agencies=await api('admin.agencies')
+   if(key==='users'||key==='invitations')agencies=await api('admin.agencies')
    render()
  }
  function render(){
@@ -33,10 +33,19 @@ export async function adminPage(key,heading,body){
    const row=el('article','record')
    if(key==='users'){
      row.append(div(el('strong','',r.display_name+' · '+r.username),small('#'+r.id+' · '+roles[r.role]+' · '+(agencyName(r.agency)||'ส่วนกลาง')),small((r.active?'เปิดใช้':'ระงับ')+(r.must_change?' · รอเปลี่ยนรหัสผ่าน':''))))
-     if(r.id!==state.user.id)row.append(el('div','actions',r.role==='admin'?'':btn('แก้ไข',()=>create(r)),btn('รีเซ็ตรหัสผ่าน',()=>update(r,true)),btn(r.active?'ระงับ':'เปิดใช้',()=>update(r,false))))
+     if(r.id!==state.user.id)row.append(el('div','actions',r.locked&&r.role!=='admin'?btn('ปลดล็อกบัญชี',async()=>{await api('admin.unlock',{id:r.id});notify('ปลดล็อกบัญชีแล้ว ข้อจำกัดของ IP ยังมีผล');await load()}):'',r.role==='admin'?'':btn('แก้ไข',()=>create(r)),btn('รีเซ็ตรหัสผ่าน',()=>update(r,true)),btn(r.active?'ระงับ':'เปิดใช้',()=>update(r,false))))
    }
    if(key==='agencies')row.append(div(el('strong','',r.name+' · '+roles[r.agency_role]),small('#'+r.id+' · '+r.code+' · '+(types[r.type]||r.type)+(r.district?' · '+r.district:'')+' · '+(r.active?'เปิดใช้':'ระงับ')),
      small((r.email||'ไม่มีอีเมล')+(r.email_verified?' · ยืนยันแล้ว':' · ยังไม่ยืนยัน'))),btn('แก้ไข',()=>edit(r)))
+   if(key==='invitations'){
+     const status=r.used_at?'ใช้แล้ว':r.revoked_at?'ยกเลิกแล้ว':r.expired?'หมดอายุ':'รอใช้งาน'
+     row.append(div(el('strong','',r.name),small('#'+r.id+' · '+status+' · หมดอายุ '+date(r.expires_at))))
+     if(status==='รอใช้งาน')row.append(btn('ยกเลิกรหัส',async()=>{
+       if(!confirm('ยกเลิกรหัสเชิญ #'+r.id+' ของ'+r.name+' หรือไม่'))return
+       await api('admin.revokeInvite',{id:r.id})
+       await load()
+     }))
+   }
    if(key==='mail')row.append(div(el('strong','',r.agency_name),small(date(r.created_at)+' · ส่งแล้ว '+r.attempts+' ครั้ง'),r.state==='retry'?'ลองใหม่ '+date(r.available_at):'ส่งไม่สำเร็จ'))
    if(key==='audit')row.append(div(el('strong','',audit[r.action]||r.action),small(date(r.created_at)+' · ผู้ใช้ #'+r.user_id+' · เป้าหมาย #'+r.target_id)))
    return row
@@ -53,21 +62,34 @@ export async function adminPage(key,heading,body){
    })
  }
  function create(r=null){
-   const form=el('form','stack',field('username','ชื่อผู้ใช้','text',{maxLength:100,pattern:'[a-zA-Z0-9._\\-]+'}),
-     field('display_name','ชื่อเจ้าหน้าที่','text',{maxLength:150}),select('role','สิทธิ์',r?staffRoles:Object.entries(roles)),
-     select('agency','หน่วยงาน',[]),r?small('หลังบันทึก เจ้าหน้าที่ต้องเข้าสู่ระบบใหม่ หากย้ายสังกัด บัญชีจะเห็นงานของหน่วยงานใหม่'):'',
+   const info=small('')
+   const form=el('form','stack',
+     select('role','ประเภทบัญชี',r?[['staff','เจ้าหน้าที่']]:[['staff','เจ้าหน้าที่'],['admin','ผู้ดูแลระบบ']]),
+     select('agency','หน่วยงาน',[['','เลือกหน่วยงาน']]),info,
+     field('display_name','ชื่อเจ้าหน้าที่','text',{maxLength:150}),
+     field('username','ชื่อผู้ใช้','text',{maxLength:100,autocomplete:'off'}),
+     r?small('หลังบันทึกต้องเข้าสู่ระบบใหม่ ประวัติเดิมยังอยู่กับหน่วยงานเดิม'):'',
      btn(r?'บันทึก':'สร้างบัญชี',null,'btn primary'))
+   if(r)for(const key of ['username','display_name'])form.elements.namedItem(key).value=r[key]
    const role=form.elements.namedItem('role')
-   if(r)for(const key of ['username','display_name','role'])form.elements.namedItem(key).value=r[key]
-   role.onchange=()=>{
-     const node=form.agency
-     node.disabled=node.parentElement.hidden=role.value==='admin'
-     node.replaceChildren(new Option('เลือกหน่วยงาน',''))
-     for(const a of agencies)if((a.active||a.id===r?.agency)&&a.agency_role===role.value)node.add(new Option(a.name+' · '+a.code,a.id,false,a.id===r?.agency))
+   const node=form.agency
+   for(const a of agencies){
+     const option=new Option(a.name+' · '+a.code+(a.active?'':' (ปิดใช้งาน)'),a.id,false,a.id===r?.agency)
+     option.disabled=!a.active&&a.id!==r?.agency
+     node.add(option)
    }
-   role.onchange()
+   function showRole(){
+     node.disabled=node.parentElement.hidden=role.value==='admin'
+     const office=agencies.find(a=>a.id===+node.value)
+     info.textContent=node.disabled?'ผู้ดูแลระบบไม่มีสังกัด':office?
+       'บทบาทตามหน่วยงาน · '+roles[office.agency_role]+(r&&r.agency!==office.id?' · ย้ายจาก '+agencyName(r.agency):''):
+       agencies.some(a=>a.active)?'เลือกหน่วยงานเพื่อดูบทบาทอัตโนมัติ':'ยังไม่มีหน่วยงานเปิดใช้งาน กรุณาตรวจเมนูหน่วยงาน'
+   }
+   node.onchange=role.onchange=showRole
+   showRole()
    const dialog=modal(r?'แก้ไขบัญชีผู้ใช้':'เพิ่มบัญชีผู้ใช้',form)
    submit(form,async data=>{
+     if(r&&r.agency!==+data.agency&&!confirm('ยืนยันการย้ายจาก '+agencyName(r.agency)+' ไปยัง '+agencyName(+data.agency)+' หรือไม่'))return
      const result=await api(r?'admin.editStaff':'admin.createUser',{...data,id:r?.id,agency:+data.agency||null})
      dialog.close()
      if(r)notify('บันทึกบัญชีแล้ว')
@@ -76,7 +98,7 @@ export async function adminPage(key,heading,body){
    })
  }
  function edit(r={}){
-   const warning=check('confirm_role','ยืนยันเปลี่ยนสิทธิ์ทุกบัญชีในหน่วยงาน เจ้าหน้าที่ต้องเข้าสู่ระบบใหม่และจะเห็นเฉพาะงานตามบทบาทใหม่',false)
+   const warning=check('confirm_role','ยืนยันเปลี่ยนบทบาทของเจ้าหน้าที่ '+(r.staff_count||0)+' บัญชี · งานค้าง '+(r.open_count||0)+' รายการ ต้องเข้าสู่ระบบใหม่',false)
    const form=el('form','stack',field('code','รหัสหน่วยงาน','text',{maxLength:64}),field('name','ชื่อหน่วยงาน','text',{maxLength:255}),
     select('agency_role','บทบาทหน่วยงาน',[['','เลือกผู้ส่งหรือผู้รับ'],...staffRoles]),warning,
     select('type','ประเภท',Object.entries(types)),
@@ -98,6 +120,33 @@ export async function adminPage(key,heading,body){
      await load()
    })
  }
+ async function inviteCodeModal(){
+   const registry=await api('registration.offices')
+   const existing=agencies.filter(a=>a.active&&a.agency_role==='receiver'&&['municipality','sao'].includes(a.type))
+   const available=registry.filter(row=>!agencies.some(a=>a.name===row.name||a.code===row.code))
+   const office=select('office','หน่วยงานผู้รับ',[['','เลือกหน่วยงาน']])
+   const node=office.lastChild
+   for(const [title,rows] of [['หน่วยงานที่มีอยู่',existing],['เพิ่มจากทะเบียนจังหวัดอ่างทอง',available]]){
+     const group=el('optgroup')
+     group.label=title
+     for(const a of rows)group.append(new Option(a.name+(a.district?' · '+a.district:'')+' · '+a.code,a.id?'id-'+a.id:a.code))
+     if(rows.length)node.append(group)
+   }
+   const info=small('คำเชิญใช้ได้ครั้งเดียวภายใน 7 วัน')
+   node.onchange=()=>{info.textContent=node.value&&!node.value.startsWith('id-')?'ระบบจะเพิ่มหน่วยงานจากทะเบียน และออกรหัสเชิญสำหรับผู้รับ 1 คน':'คำเชิญใช้ได้ครั้งเดียวภายใน 7 วัน'}
+   const form=el('form','stack',office,info,btn('ออกรหัสเชิญ',null,'btn primary'))
+   const dialog=modal('ออกรหัสเชิญ',form)
+   submit(form,async({office})=>{
+     const data=office.startsWith('id-')?{agency:+office.slice(3)}:{registry_code:office}
+     const result=await api('admin.issueInvite',data)
+     dialog.close()
+     const done=modal('รหัสเชิญ #'+result.id,el('div','stack',div(node.selectedOptions[0].text),el('code','',result.code),
+       small('แสดงเพียงครั้งเดียว ใช้สมัครได้หนึ่งบัญชีภายใน 7 วัน ส่งให้เจ้าหน้าที่ของหน่วยงานนี้เท่านั้น'),
+       btn('รับทราบ',()=>done.close(),'btn primary')))
+     await load()
+   })
+ }
+ if(key==='invitations')heading.append(btn('ออกรหัสเชิญ',inviteCodeModal,'btn primary','plus'))
  if(key==='agencies')heading.append(btn('เพิ่มหน่วยงาน',()=>edit(),'btn primary','plus'))
  if(key==='users')heading.append(btn('เพิ่มบัญชี',()=>create(),'btn primary','plus'))
  heading.append(btn('รีเฟรช',load))

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/Organization.php';
+
 const ANG_THONG_DISTRICTS = ['เมืองอ่างทอง','ไชโย','ป่าโมก','โพธิ์ทอง','แสวงหา','วิเศษชัยชาญ','สามโก้'];
 
 const LAND_OFFICE_CODE = 'DOL15';
@@ -57,10 +59,17 @@ function installSchema(): void
         throw new LogicException('CLI only');
     }
     connectDatabase(false)->exec('CREATE DATABASE IF NOT EXISTS '.databaseName().' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-    db()->exec(file_get_contents(__DIR__.'/../database/schema.sql'));
-    if (!db()->query("SHOW COLUMNS FROM agencies LIKE 'agency_role'")->fetch()) {
-        db()->exec("ALTER TABLE agencies ADD agency_role ENUM('sender','receiver') DEFAULT NULL");
+    initializeTables(db());
+}
+
+function initializeTables(PDO $db): void
+{
+    if (PHP_SAPI !== 'cli') throw new LogicException('CLI only');
+    $db->exec(file_get_contents(__DIR__.'/../database/schema.sql'));
+    if (!$db->query("SHOW COLUMNS FROM agencies LIKE 'agency_role'")->fetch()) {
+        $db->exec("ALTER TABLE agencies ADD agency_role ENUM('sender','receiver') DEFAULT NULL");
     }
+    installOrganization($db);
 }
 
 function agencyRegistry(): array
@@ -91,9 +100,9 @@ function agencyRegistry(): array
 function importAgencies(PDO $db, array $rows): int
 {
     $existing = $db->prepare('SELECT id,type,active FROM agencies WHERE code=? FOR UPDATE');
-    $query = $db->prepare('INSERT INTO agencies (code,name,type,district,active) VALUES (?,?,?,?,?)
+    $query = $db->prepare('INSERT INTO agencies (code,name,type,district,active,agency_role) VALUES (?,?,?,?,?,?)
         ON DUPLICATE KEY UPDATE name=VALUES(name),district=VALUES(district),active=LEAST(active,VALUES(active))');
-    $revoke = $db->prepare('UPDATE users SET session_version=session_version+1 WHERE agency_id=?');
+    $revoke = $db->prepare('UPDATE users SET session_version=session_version+1 WHERE id IN (SELECT current_user_id FROM memberships WHERE agency_id=?)');
     $db->beginTransaction();
     try {
         $seen = [];
@@ -115,7 +124,7 @@ function importAgencies(PDO $db, array $rows): int
             if ($agency && $agency['active'] && !$row['active']) {
                 $revoke->execute([$agency['id']]);
             }
-            $query->execute([$code,$name,$row['type'],$row['district'],$row['active']]);
+            $query->execute([$code,$name,$row['type'],$row['district'],$row['active'],$code===LAND_OFFICE_CODE ? 'sender' : 'receiver']);
         }
         $db->commit();
         return count($seen);

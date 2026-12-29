@@ -15,7 +15,7 @@ function display(data){
     const [label,body]=details[kind]
     const title='DOL MOU · '+label+' (MOU-'+String(ticket_id).padStart(6,'0')+')'
     const tag='mou-event-'+id
-    const shown=show(title,body,tag,'./#ticket-'+ticket_id).catch(error=>{
+    const shown=show(title,body,tag,data.public_id?'./#ticket-'+data.public_id:'./').catch(error=>{
       recent.delete(id)
       throw error
     })

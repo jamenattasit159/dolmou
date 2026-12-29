@@ -17,6 +17,12 @@ function dispatch(string $action,array $payload = []): mixed
     if ($action === 'login') {
         return login($payload);
     }
+    if ($action === 'registration.offices') {
+        return registrationOffices();
+    }
+    if ($action === 'register') {
+        return register($payload);
+    }
     if ($action === 'password') {
         return changePassword($payload);
     }

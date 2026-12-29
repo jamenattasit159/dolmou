@@ -62,11 +62,11 @@ function ticketDetail(array $actor,int $id): array
     return transaction(function() use ($actor,$id) {
         $row = ticket($actor,$id);
         $history = db()->prepare('SELECT h.status,h.received,h.created_at,h.user_id,u.display_name,a.name agency_name
-            FROM status_history h JOIN users u ON h.user_id=u.id JOIN agencies a ON u.agency_id=a.id
+            FROM status_history h JOIN users u ON h.user_id=u.id JOIN memberships hm ON hm.id=h.membership_id JOIN agencies a ON hm.agency_id=a.id
             WHERE h.ticket_id=? ORDER BY h.id');
         $history->execute([$id]);
         $messages = db()->prepare('SELECT m.id,m.user_id,m.body,m.created_at,u.display_name,a.name agency_name
-            FROM messages m JOIN users u ON m.user_id=u.id JOIN agencies a ON u.agency_id=a.id
+            FROM messages m JOIN users u ON m.user_id=u.id JOIN memberships mm ON mm.id=m.membership_id JOIN agencies a ON mm.agency_id=a.id
             WHERE m.ticket_id=? ORDER BY m.id');
         $messages->execute([$id]);
         return $row+['history'=>$history->fetchAll(),'messages'=>$messages->fetchAll()];
@@ -105,7 +105,9 @@ function ticketList(array $actor,array $input): array
 // Lock the account before the ticket, including writes that reference users through a foreign key.
 function lockTicketActor(array $actor): void
 {
-    db()->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$actor['id']]);
+    $q = db()->prepare('SELECT id FROM account_access WHERE id=? AND active=1 AND agency_id=? AND role=? FOR UPDATE');
+    $q->execute([$actor['id'],$actor['agency'],$actor['role']]);
+    if (!$q->fetchColumn()) throw new RuntimeException('กรุณาเข้าสู่ระบบใหม่',401);
 }
 
 // Call first in the write transaction. Serialize retries per account even before a ticket exists.
@@ -136,16 +138,16 @@ function createTicket(array $actor,array $input): int
     $receiver = $input['receiver_id'] ?? null;
     ticketInput(is_int($receiver));
     $stmt = db()->prepare("SELECT a.id FROM agencies a WHERE a.id=? AND a.active=1 AND a.id<>?
-        AND EXISTS (SELECT 1 FROM users u WHERE u.agency_id=a.id AND u.role='receiver' AND u.active=1) LOCK IN SHARE MODE");
+        AND EXISTS (SELECT 1 FROM account_access u WHERE u.agency_id=a.id AND u.role='receiver' AND u.active=1) LOCK IN SHARE MODE");
     $stmt->execute([$receiver,$actor['agency']]);
     ticketInput((bool)$stmt->fetchColumn());
     $date = ticketDate($input['visit_date'] ?? null);
     ticketInput($date >= (new DateTimeImmutable('today',new DateTimeZone('Asia/Bangkok')))->format('Y-m-d'));
     $note = $input['note'] ?? '';
     ticketInput(is_string($note) && !str_contains($note,"\0") && strlen($note)<=65535);
-    db()->prepare('INSERT INTO tickets (sender_id,receiver_id,created_by,applicant,subject,note,visit_date)
-        VALUES (?,?,?,?,?,?,?)')->execute([$actor['agency'],$receiver,$actor['id'],
-            ticketText($input['applicant'] ?? null,200),ticketText($input['subject'] ?? null,500),trim($note),$date]);
+    db()->prepare('INSERT INTO tickets (public_id,sender_id,receiver_id,created_by,applicant,subject,note,visit_date,membership_id)
+        VALUES (?,?,?,?,?,?,?,?, (SELECT id FROM memberships WHERE current_user_id=?))')->execute([bin2hex(random_bytes(16)),$actor['agency'],$receiver,$actor['id'],
+            ticketText($input['applicant'] ?? null,200),ticketText($input['subject'] ?? null,500),trim($note),$date,$actor['id']]);
     return (int)db()->lastInsertId();
 }
 
@@ -179,6 +181,15 @@ function transitionTicket(array $actor,array $input,string $action): string
 function ticketAction(string $route,array $actor,array $input): array
 {
     ticketScope($actor);
+    if ($route==='tickets.resolve') {
+        ticketInput(count($input)===1 && is_string($input['public_id'] ?? null)
+            && preg_match('/^[0-9a-f]{32}$/D',$input['public_id'])===1);
+        $stmt = db()->prepare('SELECT t.id FROM tickets t WHERE '.ticketScope($actor).' AND t.public_id=?');
+        $stmt->execute([$actor['agency'],$input['public_id']]);
+        $id = $stmt->fetchColumn();
+        if (!$id) throw new RuntimeException('ไม่พบรายการ',404);
+        return ['id'=>$id];
+    }
     $fields = match ($route) {
         'tickets.destinations'=>[],
         'tickets.list'=>['q','from','to','receiver_id','status'],
@@ -202,7 +213,7 @@ function ticketAction(string $route,array $actor,array $input): array
     if ($route === 'tickets.destinations') {
         $stmt = db()->prepare("SELECT a.id,a.code,a.name,a.type,a.district FROM agencies a
             WHERE a.active=1 AND a.id<>?
-            AND EXISTS (SELECT 1 FROM users u WHERE u.agency_id=a.id AND u.role='receiver' AND u.active=1)
+            AND EXISTS (SELECT 1 FROM account_access u WHERE u.agency_id=a.id AND u.role='receiver' AND u.active=1)
             ORDER BY a.name,a.district");
         $stmt->execute([$actor['agency']]);
         return $stmt->fetchAll();
@@ -220,8 +231,8 @@ function ticketAction(string $route,array $actor,array $input): array
         }
         $id = $create ? createTicket($actor,$input) : $input['id'];
         $status = $create ? 'pending' : transitionTicket($actor,$input,$action);
-        db()->prepare('INSERT INTO status_history (ticket_id,user_id,status,received) VALUES (?,?,?,?)')
-            ->execute([$id,$actor['id'],$status,(int)($status==='closed')]);
+        db()->prepare('INSERT INTO status_history (ticket_id,user_id,status,received,membership_id) VALUES (?,?,?,?, (SELECT id FROM memberships WHERE current_user_id=?))')
+            ->execute([$id,$actor['id'],$status,(int)($status==='closed'),$actor['id']]);
         saveCommand($actor,$request,$action,$id,$id);
         $eventId = emitEvent(db(),$id,$create ? 'created' : 'status',$actor['id']);
         return $id;

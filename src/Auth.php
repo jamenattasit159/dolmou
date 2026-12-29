@@ -9,7 +9,7 @@ function startMouSession(): void
     if (!$secure && getenv('MOU_ENV') === 'production') {
         throw new RuntimeException('กรุณาใช้ HTTPS',403);
     }
-    session_name('DOLMOU');
+    session_name('DOLMOU2'); // Invalidate pre-migration sessions, even when numeric IDs are reused.
     if (!session_start([
         'use_only_cookies'=>1,'use_strict_mode'=>1,'cookie_secure'=>(int)$secure,
         'cookie_httponly'=>1,'cookie_samesite'=>'Lax','gc_maxlifetime'=>1800,
@@ -38,13 +38,6 @@ function rotateSession(?array $user = null): void
     }
 }
 
-function agencyRole(array $office): ?string
-{
-    if (isset($office['agency_role'])) return $office['agency_role'];
-    if ($office['code'] === LAND_OFFICE_CODE) return $office['type'] === 'land' ? 'sender' : null;
-    return $office['type'] === 'land' ? null : 'receiver';
-}
-
 function eligibleAccount(array $user): bool
 {
     return match ($user['role']) {
@@ -57,7 +50,7 @@ function eligibleAccount(array $user): bool
 function currentUser(bool $touch=true): array
 {
     $stmt = db()->prepare('SELECT u.id,u.agency_id agency,u.role,u.display_name,u.must_change,a.name agency_name,a.code,a.type,a.agency_role
-        FROM users u LEFT JOIN agencies a ON a.id=u.agency_id
+        FROM account_access u LEFT JOIN agencies a ON a.id=u.agency_id
         WHERE u.id=? AND u.session_version=? AND u.active=1 AND (u.agency_id IS NULL OR a.active=1)');
     $stmt->execute([$_SESSION['user_id'] ?? null,$_SESSION['session_version'] ?? null]);
     $user = $stmt->fetch();
@@ -134,7 +127,7 @@ function login(array $input): array
 {
     $username = validUsername($input['username'] ?? null) ? $input['username'] : '';
     $attempt = reserveLogin($username);
-    $stmt = db()->prepare('SELECT u.id,u.session_version,u.password_hash,u.role,a.code,a.type,a.agency_role FROM users u
+    $stmt = db()->prepare('SELECT u.id,u.session_version,p.password_hash,u.role,a.code,a.type,a.agency_role FROM account_access u JOIN users p ON p.id=u.id
         LEFT JOIN agencies a ON a.id=u.agency_id WHERE u.username=? AND u.active=1
         AND (u.agency_id IS NULL OR a.active=1)');
     $stmt->execute([$username]);
@@ -175,3 +168,5 @@ function changePassword(array $input): array
     rotateSession(['id'=>$user['id'],'session_version'=>$version+1]);
     return sessionData();
 }
+
+require_once __DIR__.'/Registration.php';

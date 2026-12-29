@@ -33,9 +33,9 @@ function hostingerSender(): Closure
 
 function claimMail(PDO $db): ?array
 {
-    $row = $db->query("SELECT q.id,q.agency_id,q.created_at,q.attempts,q.state,e.ticket_id,e.kind,
+    $row = $db->query("SELECT q.id,q.agency_id,q.created_at,q.attempts,q.state,e.ticket_id,e.kind,t.public_id,
         IF(a.active AND a.email_verified,a.email,NULL) recipient
-        FROM mail_queue q JOIN events e ON e.id=q.event_id JOIN agencies a ON a.id=q.agency_id
+        FROM mail_queue q JOIN events e ON e.id=q.event_id JOIN tickets t ON t.id=e.ticket_id JOIN agencies a ON a.id=q.agency_id
         WHERE q.state IN ('pending','retry') AND q.available_at<=NOW()
           AND (e.kind<>'message' OR q.created_at<=NOW()-INTERVAL 60 SECOND)
         ORDER BY q.id LIMIT 1")->fetch();
@@ -78,7 +78,7 @@ function deliverBatch(PDO $db,callable $send): int
             WHERE state='sending' AND lock_token=?");
         $sent = 0;
         for ($i=0; $i<50 && ($row=claimMail($db)); $i++) {
-            $url = $base.'#ticket-'.(int)$row['ticket_id'];
+            $url = $base.'#ticket-'.$row['public_id'];
             $ok = false;
             if (filter_var($row['recipient'],FILTER_VALIDATE_EMAIL)) {
                 try {
